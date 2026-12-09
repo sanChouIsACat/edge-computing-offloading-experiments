@@ -31,7 +31,7 @@ class KernelIntegrationTest(unittest.TestCase):
             root = Path(temporary)
             instance_dir = root / "instance"
             write_instance(instance_dir, instance, graph, templates.placement, ilp_time_limit_s=10.0)
-            for algorithm in ["mgpa", "ilp", "b1", "b2", "b3", "b4", "b5"]:
+            for algorithm in ["MGPA", "ILP", "RTR-W", "MST-Greedy", "SOO", "NEMO-GEN", "CESP"]:
                 output_dir = root / algorithm
                 try:
                     result = run_kernel(instance_dir, output_dir, algorithm, kernel_bin=KERNEL)

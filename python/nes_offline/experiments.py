@@ -18,7 +18,7 @@ from .plot import bar_chart, heatmap
 from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
 
-DEFAULT_BASELINE_ALGORITHMS = ["mgpa", "b1", "b2", "b3", "b4", "b5"]
+DEFAULT_BASELINE_ALGORITHMS = ["MGPA", "RTR-W", "MST-Greedy", "SOO", "NEMO-GEN", "CESP"]
 
 # CLI 用简称；output 的实验目录用文档里的实验全名。
 EXPERIMENT_DIR_NAMES = {
@@ -404,11 +404,11 @@ def run_gap(
                     ilp_mip_gap=templates.ilp_mip_gap,
                 )
                 try:
-                    mgpa = run_kernel(instance_dir, base / "mgpa", "mgpa", kernel_bin=kernel_bin)
+                    mgpa = run_kernel(instance_dir, base / "MGPA", "MGPA", kernel_bin=kernel_bin)
                     ilp = run_kernel(
                         instance_dir,
-                        base / "ilp",
-                        "ilp",
+                        base / "ILP",
+                        "ILP",
                         kernel_bin=kernel_bin,
                         time_limit=templates.ilp_time_limit_s,
                         mip_gap=templates.ilp_mip_gap,
@@ -458,8 +458,8 @@ def run_gap(
                     ilp_values[row][column] = ilp_score
                     gap_values[row][column] = gap
                     if debug:
-                        _write_text(base / "mgpa" / "placement.txt", render_placement(instance, graph, mgpa.placement))
-                        _write_text(base / "ilp" / "placement.txt", render_placement(instance, graph, ilp.placement))
+                        _write_text(base / "MGPA" / "placement.txt", render_placement(instance, graph, mgpa.placement))
+                        _write_text(base / "ILP" / "placement.txt", render_placement(instance, graph, ilp.placement))
                     rows.append(
                         {
                             "stations": stations,

@@ -142,7 +142,7 @@ def generate_graph(config: GraphConfig, instance: TopologyInstance, specs: SpecS
         # splitmix-like mixing; Python's hash is not stable for this purpose.
         seed = (config.seed + (attempt + 1) * 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
         seed = (seed ^ (seed >> 30)) * 0xBF58476D1CE4E5B9 & 0xFFFFFFFFFFFFFFFF
-        seed = (seed ^ (seed >> 27)) * 0x94D049BB133111EB & 0xFFFFFFFFFFFFFFFF
+        seed = (seed ^ (seed >> 27)) * 0x2545F4914F6CDD1D & 0xFFFFFFFFFFFFFFFF
         seed ^= seed >> 31
         graph = _attempt_once(config, instance, specs, seed)
         if not config.require_feasible or stable_first_fit(instance, graph):

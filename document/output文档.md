@@ -15,7 +15,7 @@
 | `pins.csv` | `operator,node` | source/sink pin |
 | `params.txt` | key=value | `beta`/`hop_decay`/`alpha_bar`/`bid_step`；gap 额外有 `ilp_time_limit_s`/`ilp_mip_gap` |
 
-每个算法目录（如 `mgpa/`）由内核和 Python 写出：
+每个算法目录（如 `MGPA/`）由内核和 Python 写出：
 
 | 文件 | 含义 |
 |---|---|
@@ -32,12 +32,12 @@
 ```
 output/<run>/baseline对比/
 ├── graph.txt                     # 执行图实例（逻辑 pin 在最小 C 的 NodeId）
-├── <C>.svg                       # 每个 C 一张柱状图（mgpa+b1..b5）
+├── <C>.svg                       # 每个 C 一张柱状图（MGPA+RTR-W、MST-Greedy、SOO、NEMO-GEN、CESP）
 └── <C>/                          # 采样实例参数就是 C
     ├── topology.txt
     ├── instance/                 # 内核实例 CSV
     ├── metrics.csv               # 该采样点每个算法的评价值
-    ├── mgpa/ b1/ b2/ b3/ b4/ b5/
+    ├── MGPA/ RTR-W/ MST-Greedy/ SOO/ NEMO-GEN/ CESP/
     │   ├── placement.csv / placement.txt
     │   ├── payments.csv
     │   ├── metrics.csv
@@ -48,7 +48,7 @@ output/<run>/baseline对比/
 
 | 列 | 含义 |
 |---|---|
-| `algorithm` | mgpa/b1..b5 |
+| `algorithm` | MGPA / RTR-W / MST-Greedy / SOO / NEMO-GEN / CESP |
 | `score` | 该算法在该 C 的 W（失败为 NA） |
 | `time_ms` | 内核算法墙钟时间 |
 | `status` | ok / NA: ... |
@@ -61,7 +61,7 @@ output/<run>/baseline对比/
 
 ```
 output/<run>/放置阶段耗时/
-├── mgpa.svg b1.svg ... b5.svg    # 每个算法一张热力图，共享色标
+├── MGPA.svg RTR-W.svg MST-Greedy.svg SOO.svg NEMO-GEN.svg CESP.svg    # 每个算法一张热力图，共享色标
 ├── times.csv
 └── <C>_<N>/                       # 仅 --latency.debug true
     ├── topology.txt
@@ -74,7 +74,7 @@ output/<run>/放置阶段耗时/
 
 | 列 | 含义 |
 |---|---|
-| `algorithm` | mgpa/b1..b5 |
+| `algorithm` | MGPA / RTR-W / MST-Greedy / SOO / NEMO-GEN / CESP |
 | `stations` | C（x 轴） |
 | `nodes` | 执行图节点总数（y 轴，含 source/sink） |
 | `time_ms` | 该单元 `repeats` 次计时的中位数 |
@@ -100,8 +100,8 @@ output/<run>/最优GAP/
     ├── topology.txt
     ├── graph.txt
     ├── instance/
-    ├── ilp/placement.txt + 内核输出
-    └── mgpa/placement.txt + 内核输出
+    ├── ILP/placement.txt + 内核输出
+    └── MGPA/placement.txt + 内核输出
 ```
 
 ### `gap.csv`

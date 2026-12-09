@@ -35,7 +35,7 @@ TEST_CASE(BaselinesProduceLegalPlacements)
 {
     const auto input = makeSmallInput();
     const std::vector<std::pair<const char*, std::function<BaselineOutput(const PlacementInput&)>>> baselines{
-        {"b1", placeB1}, {"b2", placeB2}, {"b3", placeB3}, {"b4", placeB4}, {"b5", placeB5}};
+        {"RTR-W", placeRtrW}, {"MST-Greedy", placeMstGreedy}, {"SOO", placeSoo}, {"NEMO-GEN", placeNemoGen}, {"CESP", placeCesp}};
     for (const auto& [name, algorithm] : baselines)
     {
         const auto result = algorithm(input);
@@ -55,7 +55,7 @@ TEST_CASE(BaselinesProduceLegalPlacements)
 TEST_CASE(BaselineScoresAreComparable)
 {
     const auto input = makeSmallInput();
-    for (const auto& algorithm : {placeB1, placeB2, placeB3, placeB4, placeB5})
+    for (const auto& algorithm : {placeRtrW, placeMstGreedy, placeSoo, placeNemoGen, placeCesp})
     {
         const auto result = algorithm(input);
         CHECK_TRUE(result.status == "ok");

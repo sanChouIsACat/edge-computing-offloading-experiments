@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -6,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "algorithms/ilp/IlpPlacement.hpp"
@@ -79,11 +82,54 @@ Options parseOptions(int argc, char** argv)
     return options;
 }
 
+std::string lowerCase(std::string value)
+{
+    for (auto& character : value)
+    {
+        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    }
+    return value;
+}
+
+std::optional<std::string> canonicalAlgorithm(const std::string& raw)
+{
+    const auto key = lowerCase(raw);
+    if (key == "mgpa")
+    {
+        return "MGPA";
+    }
+    if (key == "ilp")
+    {
+        return "ILP";
+    }
+    if (key == "rtr-w" || key == "rtrw" || key == "veith")
+    {
+        return "RTR-W";
+    }
+    if (key == "mst-greedy" || key == "mst_greedy" || key == "mst" || key == "lambert")
+    {
+        return "MST-Greedy";
+    }
+    if (key == "soo")
+    {
+        return "SOO";
+    }
+    if (key == "nemo-gen" || key == "nemo_gen" || key == "nemo")
+    {
+        return "NEMO-GEN";
+    }
+    if (key == "cesp")
+    {
+        return "CESP";
+    }
+    return std::nullopt;
+}
+
 void printUsage(std::ostream& out)
 {
     out << "usage: kernel --instance DIR --algo NAME --out DIR [--time-limit S] [--mip-gap G]\n"
         << "       kernel --list\n"
-        << "algorithms: mgpa ilp b1 b2 b3 b4 b5\n";
+        << "algorithms: MGPA ILP RTR-W MST-Greedy SOO NEMO-GEN CESP\n";
 }
 
 void finishPlacement(const PlacementInput& input, KernelOutput& output)
@@ -113,12 +159,18 @@ int main(int argc, char** argv)
 {
     try
     {
-        const auto options = parseOptions(argc, argv);
+        auto options = parseOptions(argc, argv);
         if (options.list || options.algorithm.empty())
         {
             printUsage(std::cout);
             return options.algorithm.empty() && !options.list ? 1 : 0;
         }
+        const auto canonical = canonicalAlgorithm(options.algorithm);
+        if (!canonical.has_value())
+        {
+            throw std::invalid_argument("unknown algorithm '" + options.algorithm + "'");
+        }
+        options.algorithm = *canonical;
         if (options.instance.empty() || options.output.empty())
         {
             throw std::invalid_argument("--instance and --out are required");
@@ -132,14 +184,14 @@ int main(int argc, char** argv)
         const auto start = std::chrono::steady_clock::now();
         try
         {
-            if (options.algorithm == "mgpa")
+            if (options.algorithm == "MGPA")
             {
                 auto result = placeMGPA(input);
                 output.placement = std::move(result.placement);
                 output.payments = std::move(result.payments);
                 output.status = "ok";
             }
-            else if (options.algorithm == "ilp")
+            else if (options.algorithm == "ILP")
             {
                 IlpOptions ilpOptions;
                 ilpOptions.timeLimitSeconds = options.timeLimit.value_or(kernelInput.ilpTimeLimitSeconds);
@@ -152,29 +204,29 @@ int main(int argc, char** argv)
                     output.placement = std::move(result.placement.placement);
                 }
             }
-            else if (options.algorithm == "b1" || options.algorithm == "b2" || options.algorithm == "b3"
-                     || options.algorithm == "b4" || options.algorithm == "b5")
+            else if (options.algorithm == "RTR-W" || options.algorithm == "MST-Greedy" || options.algorithm == "SOO"
+                     || options.algorithm == "NEMO-GEN" || options.algorithm == "CESP")
             {
                 BaselineOutput baseline;
-                if (options.algorithm == "b1")
+                if (options.algorithm == "RTR-W")
                 {
-                    baseline = placeB1(input);
+                    baseline = placeRtrW(input);
                 }
-                else if (options.algorithm == "b2")
+                else if (options.algorithm == "MST-Greedy")
                 {
-                    baseline = placeB2(input);
+                    baseline = placeMstGreedy(input);
                 }
-                else if (options.algorithm == "b3")
+                else if (options.algorithm == "SOO")
                 {
-                    baseline = placeB3(input);
+                    baseline = placeSoo(input);
                 }
-                else if (options.algorithm == "b4")
+                else if (options.algorithm == "NEMO-GEN")
                 {
-                    baseline = placeB4(input);
+                    baseline = placeNemoGen(input);
                 }
                 else
                 {
-                    baseline = placeB5(input);
+                    baseline = placeCesp(input);
                 }
                 output.placement = std::move(baseline.placement);
                 output.status = baseline.status;

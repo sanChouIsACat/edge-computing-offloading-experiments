@@ -11,7 +11,7 @@ template/*.yaml
 CSV instance (nodes/links/operators/edges/pins/params)
    │  Python: kernel.run_kernel
    ▼
-C++ kernel (MGPA / ILP / B1..B5)
+C++ kernel (MGPA / ILP / RTR-W / MST-Greedy / SOO / NEMO-GEN / CESP)
    │  placement.csv / payments.csv / metrics.csv
    ▼
 Python: W 评分、CSV、SVG 柱状图/热力图
@@ -40,7 +40,7 @@ python3 -m pip install -r requirements.txt
 ## 运行
 
 ```bash
-# baseline 对比：MGPA + B1..B5
+# baseline 对比：MGPA + RTR-W / MST-Greedy / SOO / NEMO-GEN / CESP
 python3 run.py baseline --run-name demo --baseline.c-start 2 --baseline.c-end 8 --baseline.c-step 2
 
 # 放置阶段耗时：C × 执行图节点数
@@ -60,13 +60,13 @@ python3 run.py gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
 |---|---|---|
 | MGPA | 本文 | 正常机制；支付/报价完整 |
 | ILP | `eq:stream_target` | 精确 MILP；临时节点按自有节点、真实 α |
-| B1 | Veith'18 | hop latency=1，无带宽/速率；逆拓扑 RTR + 静态响应时间代理 |
-| B2 | Lambert'20 | 链路带宽=1、边权=1、单副本；槽位由 F/M 推导；GreedySlots/Distance |
-| B3 | SOO'21 | 节点名前缀映射 Cloud/Fog/Car；rate/selectivity=1、B=1；每源流边割 + 副本折叠 |
-| B4 | NEMO'24 | 通用 DAG 用 NEMO-GEN（单副本、容量惩罚最近邻，ρ=1）；不做 DAF/复制 |
-| B5 | CESP'20 | CESP-lite MILP；AR/选择性/压缩=1，CPU 单价=α，Mem/BW=0，hop 时延 |
+| RTR-W | Veith'18 | hop latency=1，无带宽/速率；逆拓扑 RTR + 静态响应时间代理 |
+| MST-Greedy | Lambert'20 | 链路带宽=1、边权=1、单副本；槽位由 F/M 推导；GreedySlots/Distance |
+| SOO | SOO'21 | 节点名前缀映射 Cloud/Fog/Car；rate/selectivity=1、B=1；每源流边割 + 副本折叠 |
+| NEMO-GEN | NEMO'24 | 通用 DAG 用 NEMO-GEN（单副本、容量惩罚最近邻，ρ=1）；不做 DAF/复制 |
+| CESP | CESP'20 | CESP-lite MILP；AR/选择性/压缩=1，CPU 单价=α，Mem/BW=0，hop 时延 |
 
-注意：B1–B5 是**适配版**，不是逐行复现论文；B3/B5 的简化最多，详见 [baseline 模型对齐](document/baseline模型对齐.md)。
+注意：RTR-W/MST-Greedy/SOO/NEMO-GEN/CESP 是**适配版**，不是逐行复现论文；SOO/CESP 的简化最多，详见 [baseline 模型对齐](document/baseline模型对齐.md)。
 
 ## 目录
 
@@ -76,11 +76,11 @@ src/
   core/                 类型、拓扑、执行图、放置/支付/输入、W 评测、合法性
   algorithms/mgpa/      MGPA
   algorithms/ilp/       eq:stream_target 的精确 MILP（HiGHS）
-  algorithms/baselines/ B1..B5
+  algorithms/baselines/ RTR-W/MST-Greedy/SOO/NEMO-GEN/CESP
   kernel/               CSV 内核实例读写 + kernel CLI
 tests/                  C++ 单测（44 个）
 python/nes_offline/     Python 编排：config/topology/graph/instance/kernel/evaluate/plot/render/experiments/cli
-python/tests/           Python 单测（8 个）
+python/tests/           Python 单测（9 个）
 template/               topology（A/C/D/E）、specs、{baseline,latency,gap}_graph（仅 nodes/mode）
 document/               设计决策、启动、源码讲解、output、baseline 对齐
 run.py                  Python 入口
@@ -91,7 +91,7 @@ run_tests.py            Python 测试入口
 
 ```bash
 ./build/offline_tests      # C++ 44 passed
-python3 run_tests.py       # Python 8 passed
+python3 run_tests.py       # Python 9 passed
 ```
 
 C++ 覆盖 MGPA、ILP（与暴力枚举对照）、5 个 baseline 的合法性/确定性；Python 覆盖拓扑/执行图生成、W 评分、kernel 集成、baseline/latency/gap 编排。

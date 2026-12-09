@@ -29,7 +29,7 @@ class ExperimentTest(unittest.TestCase):
                 1,
                 Path(temporary),
                 kernel_bin=KERNEL,
-                algorithms=["mgpa"],
+                algorithms=["MGPA"],
             )
             experiment = result["experiment_dir"]
             self.assertTrue((experiment / "2.svg").exists())
@@ -39,7 +39,7 @@ class ExperimentTest(unittest.TestCase):
             self.assertTrue((sample / "topology.txt").exists())
             self.assertTrue((sample / "instance" / "nodes.csv").exists())
             self.assertTrue((sample / "metrics.csv").exists())
-            self.assertTrue((sample / "mgpa" / "placement.csv").exists())
+            self.assertTrue((sample / "MGPA" / "placement.csv").exists())
             self.assertFalse((sample / "graph.txt").exists())
 
     def test_latency(self):
@@ -60,14 +60,14 @@ class ExperimentTest(unittest.TestCase):
                 True,
                 Path(temporary),
                 kernel_bin=KERNEL,
-                algorithms=["mgpa", "b1"],
+                algorithms=["MGPA", "RTR-W"],
             )
             experiment = result["experiment_dir"]
             self.assertTrue((experiment / "times.csv").exists())
-            self.assertTrue((experiment / "mgpa.svg").exists())
-            self.assertTrue((experiment / "b1.svg").exists())
+            self.assertTrue((experiment / "MGPA.svg").exists())
+            self.assertTrue((experiment / "RTR-W.svg").exists())
             self.assertTrue((experiment / "2_4" / "topology.txt").exists())
-            self.assertTrue((experiment / "2_4" / "mgpa" / "placement.txt").exists())
+            self.assertTrue((experiment / "2_4" / "MGPA" / "placement.txt").exists())
             self.assertTrue(all(row["status"] == "ok" for row in result["cells"]))
 
     def test_gap(self):
@@ -94,7 +94,7 @@ class ExperimentTest(unittest.TestCase):
             self.assertTrue((experiment / "ILP.svg").exists())
             self.assertTrue((experiment / "MGPA.svg").exists())
             self.assertTrue((experiment / "gap.svg").exists())
-            self.assertTrue((experiment / "2_4" / "ilp" / "placement.txt").exists())
+            self.assertTrue((experiment / "2_4" / "ILP" / "placement.txt").exists())
             for row in result["cells"]:
                 self.assertEqual(row["status"], "ok")
                 self.assertGreaterEqual(float(row["gap"]), -1e-6)

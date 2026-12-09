@@ -207,7 +207,7 @@ double computeMst(const PlacementInput& input, const Placement& placement)
 
 }
 
-BaselineOutput placeB1(const PlacementInput& input)
+BaselineOutput placeRtrW(const PlacementInput& input)
 {
     BaselineOutput output;
     auto states = initialStates(input);
@@ -221,7 +221,7 @@ BaselineOutput placeB1(const PlacementInput& input)
         {
             if (!tryAssign(operatorId, *pinned, input, states, placement))
             {
-                output.status = "NA: B1 pinned node has no capacity";
+                output.status = "NA: RTR-W pinned node has no capacity";
                 return output;
             }
             continue;
@@ -252,7 +252,7 @@ BaselineOutput placeB1(const PlacementInput& input)
         }
         if (!best.has_value())
         {
-            output.status = "NA: B1 has no feasible node";
+            output.status = "NA: RTR-W has no feasible node";
             return output;
         }
         tryAssign(operatorId, *best, input, states, placement);
@@ -263,7 +263,7 @@ BaselineOutput placeB1(const PlacementInput& input)
     return output;
 }
 
-BaselineOutput placeB2(const PlacementInput& input)
+BaselineOutput placeMstGreedy(const PlacementInput& input)
 {
     BaselineOutput output;
     auto states = initialStates(input);
@@ -276,7 +276,7 @@ BaselineOutput placeB2(const PlacementInput& input)
         {
             if (!tryAssign(operatorId, *pinned, input, states, placement))
             {
-                output.status = "NA: B2 pinned node has no capacity";
+                output.status = "NA: MST-Greedy pinned node has no capacity";
                 return output;
             }
             continue;
@@ -310,7 +310,7 @@ BaselineOutput placeB2(const PlacementInput& input)
         }
         if (!best.has_value())
         {
-            output.status = "NA: B2 has no feasible node";
+            output.status = "NA: MST-Greedy has no feasible node";
             return output;
         }
         tryAssign(operatorId, *best, input, states, placement);
@@ -320,7 +320,7 @@ BaselineOutput placeB2(const PlacementInput& input)
     return output;
 }
 
-BaselineOutput placeB3(const PlacementInput& input)
+BaselineOutput placeSoo(const PlacementInput& input)
 {
     BaselineOutput output;
     auto states = initialStates(input);
@@ -352,7 +352,7 @@ BaselineOutput placeB3(const PlacementInput& input)
         {
             if (!tryAssign(operatorId, *pinned, input, states, placement))
             {
-                output.status = "NA: B3 pinned node has no capacity";
+                output.status = "NA: SOO pinned node has no capacity";
                 return output;
             }
         }
@@ -390,7 +390,7 @@ BaselineOutput placeB3(const PlacementInput& input)
             {
                 if (!assignFirstFit(source, fogHosts, input, states, placement))
                 {
-                    output.status = "NA: B3 could not place a source";
+                    output.status = "NA: SOO could not place a source";
                     return output;
                 }
             }
@@ -437,7 +437,7 @@ BaselineOutput placeB3(const PlacementInput& input)
         }
         if (!fogHost.has_value())
         {
-            output.status = "NA: B3 has no Fog node";
+            output.status = "NA: SOO has no Fog node";
             return output;
         }
 
@@ -515,7 +515,7 @@ BaselineOutput placeB3(const PlacementInput& input)
         {
             if (!assignFirstFit(operatorId, fogHosts, input, states, placement))
             {
-                output.status = "NA: B3 could not place all operators";
+                output.status = "NA: SOO could not place all operators";
                 return output;
             }
         }
@@ -528,7 +528,7 @@ BaselineOutput placeB3(const PlacementInput& input)
     return output;
 }
 
-BaselineOutput placeB4(const PlacementInput& input)
+BaselineOutput placeNemoGen(const PlacementInput& input)
 {
     BaselineOutput output;
     auto states = initialStates(input);
@@ -542,7 +542,7 @@ BaselineOutput placeB4(const PlacementInput& input)
         {
             if (!tryAssign(operatorId, *pinned, input, states, placement))
             {
-                output.status = "NA: B4 pinned node has no capacity";
+                output.status = "NA: NEMO-GEN pinned node has no capacity";
                 return output;
             }
             continue;
@@ -578,7 +578,7 @@ BaselineOutput placeB4(const PlacementInput& input)
         }
         if (!best.has_value())
         {
-            output.status = "NA: B4 has no feasible node";
+            output.status = "NA: NEMO-GEN has no feasible node";
             return output;
         }
         tryAssign(operatorId, *best, input, states, placement);
@@ -590,14 +590,14 @@ BaselineOutput placeB4(const PlacementInput& input)
     return output;
 }
 
-BaselineOutput placeB5(const PlacementInput& input)
+BaselineOutput placeCesp(const PlacementInput& input)
 {
     BaselineOutput output;
     const auto operators = forwardOrder(input);
     const auto nodes = nodeIds(input);
     if (operators.empty() || nodes.empty())
     {
-        output.status = "NA: B5 empty instance";
+        output.status = "NA: CESP empty instance";
         return output;
     }
 
@@ -683,7 +683,7 @@ BaselineOutput placeB5(const PlacementInput& input)
             const auto position = nodeIndex.find(*pinned);
             if (position == nodeIndex.end())
             {
-                output.status = "NA: B5 pin references an unknown node";
+                output.status = "NA: CESP pin references an unknown node";
                 return output;
             }
             addRow(1.0, 1.0, {{column(operatorPosition, position->second), 1.0}});
@@ -722,7 +722,7 @@ BaselineOutput placeB5(const PlacementInput& input)
     highs.run();
     if (highs.getModelStatus() != HighsModelStatus::kOptimal)
     {
-        output.status = "NA: B5 MILP not optimal";
+        output.status = "NA: CESP MILP not optimal";
         return output;
     }
 
@@ -737,7 +737,7 @@ BaselineOutput placeB5(const PlacementInput& input)
             {
                 if (chosen.has_value())
                 {
-                    output.status = "NA: B5 multiple assignments";
+                    output.status = "NA: CESP multiple assignments";
                     return output;
                 }
                 chosen = nodes[nodePosition];
@@ -745,7 +745,7 @@ BaselineOutput placeB5(const PlacementInput& input)
         }
         if (!chosen.has_value())
         {
-            output.status = "NA: B5 incomplete solution";
+            output.status = "NA: CESP incomplete solution";
             return output;
         }
         placement.assign(operators[operatorPosition], *chosen);
