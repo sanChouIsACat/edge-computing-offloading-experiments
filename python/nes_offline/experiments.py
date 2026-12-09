@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import csv
-import statistics
 import tempfile
-from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,6 +18,7 @@ from .evaluate import (
 from .graph import generate_graph
 from .instance import write_instance
 from .kernel import run_kernel
+from .parallel import KernelTask, run_tasks
 from .plot import bar_chart, heatmap
 from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
@@ -249,8 +248,8 @@ def run_latency(
     algorithms: list[str] | None = None,
 ) -> dict:
     algorithms = algorithms or list(DEFAULT_BASELINE_ALGORITHMS)
-    if templates.graph.repeats <= 0:
-        raise ValueError("graph.repeats must be positive")
+    if templates.graph.repeats != 1:
+        raise NotImplementedError("latency requires graph.repeats = 1")
     c_values = sample_values(c_start, c_end, samples)
     n_values = sample_values(node_start, node_end, samples)
     experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["latency"]
@@ -265,64 +264,21 @@ def run_latency(
     }
     rows: list[dict] = []
 
-    for column, stations in enumerate(c_values):
-        instance = topologies[stations]
-        for row, nodes in enumerate(n_values):
-            try:
-                # Each (C, N) sample gets a graph generated for that C; the graph is a variable.
-                graph = generate_graph(
-                    replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
-                    instance,
-                    templates.specs,
-                )
-            except Exception as exception:  # noqa: BLE001 - graph infeasible at this C is NA
-                for algorithm in algorithms:
-                    rows.append(
-                        {
-                            "algorithm": algorithm,
-                            "stations": stations,
-                            "nodes": nodes,
-                            "time_ms": "NA",
-                            "raw_score": "NA",
-                            "normalized_score": "NA",
-                            "status": f"NA: graph: {exception}",
-                        }
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        plans: list[dict] = []
+        tasks: list[KernelTask] = []
+        for column, stations in enumerate(c_values):
+            instance = topologies[stations]
+            for row, nodes in enumerate(n_values):
+                try:
+                    graph = generate_graph(
+                        replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
+                        instance,
+                        templates.specs,
                     )
-                print(f"[latency] C={stations} N={nodes}: NA graph: {exception}", flush=True)
-                continue
-
-            if not total_capacity_possible(instance, graph):
-                for algorithm in algorithms:
-                    rows.append(
-                        {
-                            "algorithm": algorithm,
-                            "stations": stations,
-                            "nodes": nodes,
-                            "time_ms": "NA",
-                            "raw_score": "NA",
-                            "normalized_score": "NA",
-                            "status": "NA: total F/M capacity",
-                        }
-                    )
-                print(f"[latency] C={stations} N={nodes}: NA total F/M capacity", flush=True)
-                continue
-
-            if debug:
-                base = experiment_dir / f"{stations}_{nodes}"
-                base.mkdir(parents=True, exist_ok=True)
-                _write_experiment_text(base, instance, graph)
-                context = nullcontext(base)
-            else:
-                context = tempfile.TemporaryDirectory()
-
-            with context as base_value:
-                base = Path(base_value)
-                instance_dir = base / "instance"
-                write_instance(instance_dir, instance, graph, templates.placement)
-                cell_metrics: list[str] = []
-                any_gating_ok = False
-                for algorithm in run_order:
-                    if algorithm == "MGPA" and gating and not any_gating_ok:
+                except Exception as exception:  # noqa: BLE001 - graph infeasible at this C is NA
+                    for algorithm in algorithms:
                         rows.append(
                             {
                                 "algorithm": algorithm,
@@ -331,52 +287,173 @@ def run_latency(
                                 "time_ms": "NA",
                                 "raw_score": "NA",
                                 "normalized_score": "NA",
-                                "status": "NA: skipped (RTR-W/MST-Greedy/SOO/NEMO-GEN failed)",
+                                "status": f"NA: graph: {exception}",
                             }
                         )
-                        cell_metrics.append("MGPA=NA(skipped)")
-                        continue
+                    print(f"[latency] C={stations} N={nodes}: NA graph: {exception}", flush=True)
+                    continue
 
-                    output_algo = base / algorithm
-                    times: list[float] = []
-                    score: float | None = None
-                    normalized: float | None = None
-                    status = "ok"
-                    for _ in range(templates.graph.repeats):
-                        try:
-                            timeout = LATENCY_CESP_TIMEOUT_S if algorithm == "CESP" else LATENCY_MGPA_TIMEOUT_S
-                            result = run_kernel(
-                                instance_dir, output_algo, algorithm, kernel_bin=kernel_bin, timeout=timeout
-                            )
-                        except Exception as exception:  # noqa: BLE001 - kernel failures are NA
-                            status = f"NA: {exception}"
-                            break
-                        if result.status != "ok" or result.time_ms is None:
-                            status = f"NA: {result.status}"
-                            break
-                        times.append(result.time_ms)
-                        score = result.score
-                        normalized = result.normalized_score
-                        if debug and result.placement:
-                            _write_text(output_algo / "placement.txt", render_placement(instance, graph, result.placement))
-                    time_ms = statistics.median(times) if status == "ok" and len(times) == templates.graph.repeats else None
-                    if time_ms is not None:
-                        matrices[algorithm][row][column] = time_ms
-                    if algorithm in MGPA_GATING_ALGORITHMS and status == "ok" and time_ms is not None:
-                        any_gating_ok = True
+                if not total_capacity_possible(instance, graph):
+                    for algorithm in algorithms:
+                        rows.append(
+                            {
+                                "algorithm": algorithm,
+                                "stations": stations,
+                                "nodes": nodes,
+                                "time_ms": "NA",
+                                "raw_score": "NA",
+                                "normalized_score": "NA",
+                                "status": "NA: total F/M capacity",
+                            }
+                        )
+                    print(f"[latency] C={stations} N={nodes}: NA total F/M capacity", flush=True)
+                    continue
+
+                if debug:
+                    base = experiment_dir / f"{stations}_{nodes}"
+                    base.mkdir(parents=True, exist_ok=True)
+                    _write_experiment_text(base, instance, graph)
+                else:
+                    base = root / f"{stations}_{nodes}"
+                instance_dir = base / "instance"
+                write_instance(instance_dir, instance, graph, templates.placement)
+                plan = {
+                    "key": (stations, nodes),
+                    "stations": stations,
+                    "nodes": nodes,
+                    "row": row,
+                    "column": column,
+                    "base": base,
+                    "instance": instance,
+                    "graph": graph,
+                }
+                plans.append(plan)
+                for algorithm in non_mgpa:
+                    tasks.append(
+                        KernelTask(
+                            key=plan["key"],
+                            instance_dir=instance_dir,
+                            output_dir=base / algorithm,
+                            algorithm=algorithm,
+                            timeout=1.0,
+                        )
+                    )
+
+        non_mgpa_outcomes = run_tasks(tasks)
+        gating_ok: dict[tuple, bool] = {}
+        for plan in plans:
+            key = plan["key"]
+            gating_ok[key] = any(
+                (outcome := non_mgpa_outcomes.get((key, algorithm))) is not None
+                and outcome.result is not None
+                and outcome.result.status == "ok"
+                and outcome.result.time_ms is not None
+                for algorithm in gating
+            )
+
+        mgpa_tasks: list[KernelTask] = []
+        if "MGPA" in algorithms:
+            for plan in plans:
+                if gating and not gating_ok[plan["key"]]:
+                    continue
+                mgpa_tasks.append(
+                    KernelTask(
+                        key=plan["key"],
+                        instance_dir=plan["base"] / "instance",
+                        output_dir=plan["base"] / "MGPA",
+                        algorithm="MGPA",
+                        timeout=1.0,
+                    )
+                )
+        all_outcomes = dict(non_mgpa_outcomes)
+        all_outcomes.update(run_tasks(mgpa_tasks))
+
+        for plan in plans:
+            key = plan["key"]
+            stations = plan["stations"]
+            nodes = plan["nodes"]
+            row = plan["row"]
+            column = plan["column"]
+            cell_metrics: list[str] = []
+            for algorithm in algorithms:
+                if algorithm == "MGPA" and gating and not gating_ok[key]:
                     rows.append(
                         {
                             "algorithm": algorithm,
                             "stations": stations,
                             "nodes": nodes,
-                            "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
-                            "raw_score": "NA" if score is None or time_ms is None else f"{score:.6f}",
-                            "normalized_score": "NA" if normalized is None or time_ms is None else f"{normalized:.6f}",
-                            "status": status,
+                            "time_ms": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
+                            "status": "NA: skipped (RTR-W/MST-Greedy/SOO/NEMO-GEN failed)",
                         }
                     )
-                    cell_metrics.append(f"{algorithm}={rows[-1]['normalized_score']}({status})")
-                print(f"[latency] C={stations} N={nodes}: " + ", ".join(cell_metrics), flush=True)
+                    cell_metrics.append("MGPA=NA(skipped)")
+                    continue
+
+                outcome = all_outcomes.get((key, algorithm))
+                if outcome is None:
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
+                            "status": "NA: no kernel result",
+                        }
+                    )
+                    cell_metrics.append(f"{algorithm}=NA(no result)")
+                    continue
+                if outcome.error is not None or outcome.result is None:
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
+                            "status": f"NA: {outcome.error}",
+                        }
+                    )
+                    cell_metrics.append(f"{algorithm}=NA({outcome.error})")
+                    continue
+
+                result = outcome.result
+                if result.status != "ok" or result.time_ms is None:
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
+                            "status": f"NA: {result.status}",
+                        }
+                    )
+                    cell_metrics.append(f"{algorithm}=NA({result.status})")
+                    continue
+
+                time_ms = result.time_ms
+                matrices[algorithm][row][column] = time_ms
+                rows.append(
+                    {
+                        "algorithm": algorithm,
+                        "stations": stations,
+                        "nodes": nodes,
+                        "time_ms": f"{time_ms:.6f}",
+                        "raw_score": "NA" if result.score is None else f"{result.score:.6f}",
+                        "normalized_score": "NA" if result.normalized_score is None else f"{result.normalized_score:.6f}",
+                        "status": result.status,
+                    }
+                )
+                cell_metrics.append(f"{algorithm}={time_ms:.3f}ms")
+                if debug and result.placement:
+                    _write_text(plan["base"] / algorithm / "placement.txt", render_placement(plan["instance"], plan["graph"], result.placement))
+            print(f"[latency] C={stations} N={nodes}: " + ", ".join(cell_metrics), flush=True)
 
     _write_metrics(experiment_dir / "times.csv", rows)
     station_labels = [str(value) for value in c_values]
@@ -395,7 +472,7 @@ def run_latency(
             maximum,
             x_label="charging stations C",
             y_label="graph nodes N",
-            colorbar_label="placement time (ms)",
+            colorbar_label="placement time (ms, cap 1000)",
         )
     return {"experiment_dir": experiment_dir, "cells": rows}
 
@@ -455,36 +532,36 @@ def run_gap(
                 }
             )
 
-    for column, stations in enumerate(c_values):
-        instance = topologies[stations]
-        for row, nodes in enumerate(n_values):
-            try:
-                # Each (C, N) sample gets a graph generated for that C; the graph is a variable.
-                graph = generate_graph(
-                    replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
-                    instance,
-                    templates.specs,
-                )
-            except Exception as exception:  # noqa: BLE001 - graph infeasible at this C is NA
-                append_na(stations, nodes, f"NA: graph: {exception}")
-                print(f"[gap] C={stations} N={nodes}: NA graph: {exception}", flush=True)
-                continue
+    ilp_timeout = max(10.0, templates.ilp_time_limit_s + 10.0)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        plans: list[dict] = []
+        tasks: list[KernelTask] = []
+        for column, stations in enumerate(c_values):
+            instance = topologies[stations]
+            for row, nodes in enumerate(n_values):
+                try:
+                    graph = generate_graph(
+                        replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
+                        instance,
+                        templates.specs,
+                    )
+                except Exception as exception:  # noqa: BLE001 - graph infeasible at this C is NA
+                    append_na(stations, nodes, f"NA: graph: {exception}")
+                    print(f"[gap] C={stations} N={nodes}: NA graph: {exception}", flush=True)
+                    continue
 
-            if not total_capacity_possible(instance, graph):
-                append_na(stations, nodes, "NA: total F/M capacity")
-                print(f"[gap] C={stations} N={nodes}: NA total F/M capacity", flush=True)
-                continue
+                if not total_capacity_possible(instance, graph):
+                    append_na(stations, nodes, "NA: total F/M capacity")
+                    print(f"[gap] C={stations} N={nodes}: NA total F/M capacity", flush=True)
+                    continue
 
-            if debug:
-                base = experiment_dir / f"{stations}_{nodes}"
-                base.mkdir(parents=True, exist_ok=True)
-                _write_experiment_text(base, instance, graph)
-                context = nullcontext(base)
-            else:
-                context = tempfile.TemporaryDirectory()
-
-            with context as base_value:
-                base = Path(base_value)
+                if debug:
+                    base = experiment_dir / f"{stations}_{nodes}"
+                    base.mkdir(parents=True, exist_ok=True)
+                    _write_experiment_text(base, instance, graph)
+                else:
+                    base = root / f"{stations}_{nodes}"
                 instance_dir = base / "instance"
                 write_instance(
                     instance_dir,
@@ -494,100 +571,137 @@ def run_gap(
                     ilp_time_limit_s=templates.ilp_time_limit_s,
                     ilp_mip_gap=templates.ilp_mip_gap,
                 )
-                try:
-                    ilp = run_kernel(
-                        instance_dir,
-                        base / "ILP",
-                        "ILP",
-                        kernel_bin=kernel_bin,
-                        timeout=GAP_KERNEL_TIMEOUT_S,
+                plan = {
+                    "key": (stations, nodes),
+                    "stations": stations,
+                    "nodes": nodes,
+                    "row": row,
+                    "column": column,
+                    "base": base,
+                    "instance": instance,
+                    "graph": graph,
+                }
+                plans.append(plan)
+                tasks.append(
+                    KernelTask(
+                        key=plan["key"],
+                        instance_dir=instance_dir,
+                        output_dir=base / "ILP",
+                        algorithm="ILP",
+                        timeout=ilp_timeout,
                         time_limit=templates.ilp_time_limit_s,
                         mip_gap=templates.ilp_mip_gap,
                     )
-                except Exception as exception:  # noqa: BLE001 - kernel failures are NA
-                    append_na(stations, nodes, f"NA: ILP: {exception}")
-                    continue
-
-                if ilp.status != "optimal" or not ilp.placement:
-                    # ILP cannot certify the optimum; do not run MGPA (it may backtrack for a long time).
-                    append_na(stations, nodes, f"NA: ILP {ilp.status}")
-                    print(f"[gap] C={stations} N={nodes}: skip MGPA, ILP {ilp.status}", flush=True)
-                    continue
-
-                try:
-                    mgpa = run_kernel(
-                        instance_dir, base / "MGPA", "MGPA", kernel_bin=kernel_bin, timeout=GAP_KERNEL_TIMEOUT_S
+                )
+                tasks.append(
+                    KernelTask(
+                        key=plan["key"],
+                        instance_dir=instance_dir,
+                        output_dir=base / "MGPA",
+                        algorithm="MGPA",
+                        timeout=10.0,
                     )
-                except Exception as exception:  # noqa: BLE001 - kernel failures are NA
-                    append_na(stations, nodes, f"NA: MGPA: {exception}")
-                    continue
+                )
 
-                if mgpa.status != "ok" or not mgpa.placement:
-                    append_na(stations, nodes, f"NA: MGPA {mgpa.status}")
-                    continue
+        outcomes = run_tasks(tasks)
+        for plan in plans:
+            key = plan["key"]
+            stations = plan["stations"]
+            nodes = plan["nodes"]
+            row = plan["row"]
+            column = plan["column"]
+            ilp_outcome = outcomes.get((key, "ILP"))
+            mgpa_outcome = outcomes.get((key, "MGPA"))
+            ilp = ilp_outcome.result if ilp_outcome is not None and ilp_outcome.error is None else None
+            mgpa = mgpa_outcome.result if mgpa_outcome is not None and mgpa_outcome.error is None else None
+            ilp_ok = ilp is not None and ilp.status == "optimal" and bool(ilp.placement)
+            mgpa_ok = mgpa is not None and mgpa.status == "ok" and bool(mgpa.placement)
+            if not ilp_ok and not mgpa_ok:
+                status = "NA: "
+                if ilp_outcome is not None and ilp_outcome.error:
+                    status += f"ILP {ilp_outcome.error}; "
+                elif ilp is not None:
+                    status += f"ILP {ilp.status}; "
+                if mgpa_outcome is not None and mgpa_outcome.error:
+                    status += f"MGPA {mgpa_outcome.error}"
+                elif mgpa is not None:
+                    status += f"MGPA {mgpa.status}"
+                append_na(stations, nodes, status.rstrip("; "))
+                print(f"[gap] C={stations} N={nodes}: {status}", flush=True)
+                continue
 
-                ilp_raw = placement_score(
-                    instance, graph, ilp.placement, templates.placement.beta, templates.placement.hop_decay
-                )
-                mgpa_raw = placement_score(
-                    instance, graph, mgpa.placement, templates.placement.beta, templates.placement.hop_decay
-                )
-                ilp_score = normalized_placement_score(
-                    instance, graph, ilp.placement, templates.placement.beta, templates.placement.hop_decay
-                )
-                mgpa_score = normalized_placement_score(
-                    instance, graph, mgpa.placement, templates.placement.beta, templates.placement.hop_decay
-                )
+            ilp_raw = (
+                placement_score(plan["instance"], plan["graph"], ilp.placement, templates.placement.beta, templates.placement.hop_decay)
+                if ilp_ok
+                else None
+            )
+            mgpa_raw = (
+                placement_score(plan["instance"], plan["graph"], mgpa.placement, templates.placement.beta, templates.placement.hop_decay)
+                if mgpa_ok
+                else None
+            )
+            ilp_score = (
+                normalized_placement_score(plan["instance"], plan["graph"], ilp.placement, templates.placement.beta, templates.placement.hop_decay)
+                if ilp_ok
+                else None
+            )
+            mgpa_score = (
+                normalized_placement_score(plan["instance"], plan["graph"], mgpa.placement, templates.placement.beta, templates.placement.hop_decay)
+                if mgpa_ok
+                else None
+            )
+            gap = None
+            if ilp_score is not None and mgpa_score is not None:
                 gap = (ilp_score - mgpa_score) / abs(ilp_score) if abs(ilp_score) > 1e-9 else ilp_score - mgpa_score
-                ilp_values[row][column] = ilp_score
-                mgpa_values[row][column] = mgpa_score
                 gap_values[row][column] = gap
-                if debug:
-                    _write_text(base / "ILP" / "placement.txt", render_placement(instance, graph, ilp.placement))
-                    _write_text(base / "MGPA" / "placement.txt", render_placement(instance, graph, mgpa.placement))
-                rows.append(
-                    {
-                        "stations": stations,
-                        "nodes": nodes,
-                        "ilp_score": f"{ilp_score:.6f}",
-                        "mgpa_score": f"{mgpa_score:.6f}",
-                        "ilp_raw_score": f"{ilp_raw:.6f}",
-                        "mgpa_raw_score": f"{mgpa_raw:.6f}",
-                        "gap": f"{gap:.6f}",
-                        "ilp_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
-                        "mgpa_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
-                        "status": "ok",
-                    }
-                )
+            if ilp_score is not None:
+                ilp_values[row][column] = ilp_score
+            if mgpa_score is not None:
+                mgpa_values[row][column] = mgpa_score
+            if debug:
+                if ilp_ok:
+                    _write_text(plan["base"] / "ILP" / "placement.txt", render_placement(plan["instance"], plan["graph"], ilp.placement))
+                if mgpa_ok:
+                    _write_text(plan["base"] / "MGPA" / "placement.txt", render_placement(plan["instance"], plan["graph"], mgpa.placement))
+
+            status = "ok" if gap is not None else "partial"
+            rows.append(
+                {
+                    "stations": stations,
+                    "nodes": nodes,
+                    "ilp_score": "NA" if ilp_score is None else f"{ilp_score:.6f}",
+                    "mgpa_score": "NA" if mgpa_score is None else f"{mgpa_score:.6f}",
+                    "ilp_raw_score": "NA" if ilp_raw is None else f"{ilp_raw:.6f}",
+                    "mgpa_raw_score": "NA" if mgpa_raw is None else f"{mgpa_raw:.6f}",
+                    "gap": "NA" if gap is None else f"{gap:.6f}",
+                    "ilp_ms": "NA" if not ilp_ok or ilp.time_ms is None else f"{ilp.time_ms:.6f}",
+                    "mgpa_ms": "NA" if not mgpa_ok or mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
+                    "status": status,
+                }
+            )
+            for algorithm, score, raw, time_ms in (
+                ("ILP", ilp_score, ilp_raw, ilp.time_ms if ilp_ok else None),
+                ("MGPA", mgpa_score, mgpa_raw, mgpa.time_ms if mgpa_ok else None),
+            ):
                 csv_rows.append(
                     {
-                        "algorithm": "ILP",
+                        "algorithm": algorithm,
                         "stations": stations,
                         "nodes": nodes,
-                        "score": f"{ilp_score:.6f}",
-                        "raw_score": f"{ilp_raw:.6f}",
-                        "time_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
-                        "gap": f"{gap:.6f}",
-                        "status": "ok",
+                        "score": "NA" if score is None else f"{score:.6f}",
+                        "raw_score": "NA" if raw is None else f"{raw:.6f}",
+                        "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
+                        "gap": "NA" if gap is None else f"{gap:.6f}",
+                        "status": status,
                     }
                 )
-                csv_rows.append(
-                    {
-                        "algorithm": "MGPA",
-                        "stations": stations,
-                        "nodes": nodes,
-                        "score": f"{mgpa_score:.6f}",
-                        "raw_score": f"{mgpa_raw:.6f}",
-                        "time_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
-                        "gap": f"{gap:.6f}",
-                        "status": "ok",
-                    }
-                )
-                print(
-                    f"[gap] C={stations} N={nodes}: ok gap={gap:.4f} "
-                    f"(ILP {ilp.time_ms:.1f}ms, MGPA {mgpa.time_ms:.1f}ms)",
-                    flush=True,
-                )
+            print(
+                f"[gap] C={stations} N={nodes}: status={status} "
+                f"ILP={'-' if ilp_score is None else f'{ilp_score:.4f}'} "
+                f"MGPA={'-' if mgpa_score is None else f'{mgpa_score:.4f}'} "
+                f"gap={'-' if gap is None else f'{gap:.4f}'}",
+                flush=True,
+            )
 
     _write_metrics(experiment_dir / "gap.csv", csv_rows)
     station_labels = [str(value) for value in c_values]
