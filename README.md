@@ -81,7 +81,7 @@ src/
 tests/                  C++ 单测（44 个）
 python/nes_offline/     Python 编排：config/topology/graph/instance/kernel/evaluate/plot/render/experiments/cli
 python/tests/           Python 单测（9 个）
-template/               topology（A/C/D/E）、specs、{baseline,latency,gap}_graph（仅 nodes/mode）
+template/               topology（cloud_nodes/stations/cars_per_station/stations_per_edge）、specs、{baseline,latency,gap}_graph（仅 nodes/mode）
 document/               设计决策、启动、源码讲解、output、baseline 对齐
 run.py                  Python 入口
 run_tests.py            Python 测试入口

@@ -24,7 +24,7 @@
 
 ### 1.1 拓扑与节点
 
-- 三层：cloud（A，全连接）、edge（B=ceil(C/E)，层内不互联）、charger（C，稳定节点，source 宿主）、car（C·D，临时节点）。
+- 三层：cloud（`cloud_nodes`，全连接）、edge（`edge_count = ceil(stations / stations_per_edge)`，层内不互联）、charger（`stations`，稳定节点，source 宿主）、car（`stations * cars_per_station`，临时节点）。
 - 云内全连接、云-边完全二部、edge↔charger（**只连 charger 网关，已确认**）、站内 charger+cars 全连接；无 edge↔edge。
 - 节点只有 `F_n`（核）、`M_n`（GiB）、`α`（stable=1.0，car=0.1）、`kind`（STABLE/TEMPORARY）。
 - **没有**链路带宽/时延：`Topology::Link` 只有 `from/to`；`specs.yaml` 里虽然有 `up_mbps/down_mbps`，但 `SpecSheet` / `ConfigLoader` **只读 cpu/memory_gb，带宽字段被丢弃**。

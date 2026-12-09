@@ -140,24 +140,19 @@ def load_spec_sheet(root: dict) -> SpecSheet:
     return specs
 
 
-def _topology_value(root: dict, primary: str, fallback: str) -> int:
-    if primary in root:
-        return int(root[primary])
-    if fallback in root:
-        return int(root[fallback])
-    raise ValueError(f"topology.yaml is missing {primary} (or legacy {fallback})")
-
-
 def load_topology_config(root: dict) -> TopologyConfig:
-    return TopologyConfig(
-        cloud_nodes=_topology_value(root, "A", "cloud_nodes"),
-        stations=_topology_value(root, "C", "stations"),
-        cars_per_station=_topology_value(root, "D", "cars_per_station"),
-        stations_per_edge=_topology_value(root, "E", "stations_per_edge"),
-        sink_cloud=int(root.get("sink_cloud", 1)),
-        seed=int(root.get("seed", 1)),
-        edge_connects_station_cars=bool(root.get("edge_connects_station_cars", False)),
-    )
+    try:
+        return TopologyConfig(
+            cloud_nodes=int(root["cloud_nodes"]),
+            stations=int(root["stations"]),
+            cars_per_station=int(root["cars_per_station"]),
+            stations_per_edge=int(root["stations_per_edge"]),
+            sink_cloud=int(root.get("sink_cloud", 1)),
+            seed=int(root.get("seed", 1)),
+            edge_connects_station_cars=bool(root.get("edge_connects_station_cars", False)),
+        )
+    except KeyError as error:
+        raise ValueError(f"topology.yaml is missing {error.args[0]}") from error
 
 
 def load_graph_config(root: dict) -> GraphConfig:
