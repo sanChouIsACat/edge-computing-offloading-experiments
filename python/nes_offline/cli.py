@@ -56,6 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     gap.add_argument("--gap.node-end", dest="gap_node_end", type=int, default=None)
     gap.add_argument("--gap.samples", dest="gap_samples", type=int, default=5)
     _bool_option(gap, "--gap.debug", "gap_debug")
+    gap.add_argument("--gap.ilp-time-limit", dest="gap_ilp_time_limit", type=float, default=None)
+    gap.add_argument("--gap.mgpa-timeout", dest="gap_mgpa_timeout", type=float, default=10.0)
+    _bool_option(gap, "--gap.accept-approximate", "gap_accept_approximate")
     return parser
 
 
@@ -129,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
         args.gap_debug,
         output_dir,
         kernel_bin=kernel_bin,
+        ilp_time_limit_s=args.gap_ilp_time_limit,
+        accept_approximate=args.gap_accept_approximate,
+        mgpa_timeout=args.gap_mgpa_timeout,
     )
     print(f"gap experiment written to {result['experiment_dir']}")
     return 0

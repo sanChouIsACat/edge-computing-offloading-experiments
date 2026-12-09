@@ -488,9 +488,19 @@ def run_gap(
     debug: bool,
     output_dir: Path,
     kernel_bin: Path | None = None,
+    ilp_time_limit_s: float | None = None,
+    accept_approximate: bool = False,
+    mgpa_timeout: float = 10.0,
 ) -> dict:
     if templates.graph.repeats != 1:
         raise NotImplementedError("GAP requires graph.repeats = 1")
+    effective_ilp_time_limit_s = (
+        templates.ilp_time_limit_s if ilp_time_limit_s is None else ilp_time_limit_s
+    )
+    if effective_ilp_time_limit_s <= 0.0:
+        raise ValueError("ILP time limit must be positive")
+    if mgpa_timeout <= 0.0:
+        raise ValueError("MGPA timeout must be positive")
     c_values = sample_values(c_start, c_end, samples)
     n_values = sample_values(node_start, node_end, samples)
     experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["gap"]
@@ -516,6 +526,7 @@ def run_gap(
                 "ilp_ms": "NA",
                 "mgpa_ms": "NA",
                 "status": status,
+                "ilp_status": "NA",
             }
         )
         for algorithm in ("ILP", "MGPA"):
@@ -529,10 +540,11 @@ def run_gap(
                     "time_ms": "NA",
                     "gap": "NA",
                     "status": status,
+                    "ilp_status": "NA",
                 }
             )
 
-    ilp_timeout = max(10.0, templates.ilp_time_limit_s + 10.0)
+    ilp_timeout = max(10.0, effective_ilp_time_limit_s + 10.0)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         plans: list[dict] = []
@@ -568,7 +580,7 @@ def run_gap(
                     instance,
                     graph,
                     templates.placement,
-                    ilp_time_limit_s=templates.ilp_time_limit_s,
+                    ilp_time_limit_s=effective_ilp_time_limit_s,
                     ilp_mip_gap=templates.ilp_mip_gap,
                 )
                 plan = {
@@ -589,7 +601,7 @@ def run_gap(
                         output_dir=base / "ILP",
                         algorithm="ILP",
                         timeout=ilp_timeout,
-                        time_limit=templates.ilp_time_limit_s,
+                        time_limit=effective_ilp_time_limit_s,
                         mip_gap=templates.ilp_mip_gap,
                     )
                 )
@@ -599,7 +611,7 @@ def run_gap(
                         instance_dir=instance_dir,
                         output_dir=base / "MGPA",
                         algorithm="MGPA",
-                        timeout=10.0,
+                        timeout=mgpa_timeout,
                     )
                 )
 
@@ -614,7 +626,14 @@ def run_gap(
             mgpa_outcome = outcomes.get((key, "MGPA"))
             ilp = ilp_outcome.result if ilp_outcome is not None and ilp_outcome.error is None else None
             mgpa = mgpa_outcome.result if mgpa_outcome is not None and mgpa_outcome.error is None else None
-            ilp_ok = ilp is not None and ilp.status == "optimal" and bool(ilp.placement)
+            ilp_optimal = ilp is not None and ilp.status == "optimal" and bool(ilp.placement)
+            ilp_approximate = (
+                accept_approximate
+                and ilp is not None
+                and ilp.status == "time_limit"
+                and bool(ilp.placement)
+            )
+            ilp_ok = ilp_optimal or ilp_approximate
             mgpa_ok = mgpa is not None and mgpa.status == "ok" and bool(mgpa.placement)
             if not ilp_ok and not mgpa_ok:
                 status = "NA: "
@@ -664,7 +683,12 @@ def run_gap(
                 if mgpa_ok:
                     _write_text(plan["base"] / "MGPA" / "placement.txt", render_placement(plan["instance"], plan["graph"], mgpa.placement))
 
-            status = "ok" if gap is not None else "partial"
+            if gap is None:
+                status = "partial"
+            elif ilp_approximate:
+                status = "approx"
+            else:
+                status = "ok"
             rows.append(
                 {
                     "stations": stations,
@@ -677,6 +701,7 @@ def run_gap(
                     "ilp_ms": "NA" if not ilp_ok or ilp.time_ms is None else f"{ilp.time_ms:.6f}",
                     "mgpa_ms": "NA" if not mgpa_ok or mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
                     "status": status,
+                    "ilp_status": "NA" if ilp is None else ilp.status,
                 }
             )
             for algorithm, score, raw, time_ms in (
@@ -693,6 +718,7 @@ def run_gap(
                         "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
                         "gap": "NA" if gap is None else f"{gap:.6f}",
                         "status": status,
+                        "ilp_status": "NA" if ilp is None else ilp.status,
                     }
                 )
             print(

@@ -50,7 +50,16 @@ python3 run.py latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
 # 最优 GAP：ILP vs MGPA
 python3 run.py gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
   --gap.node-start 4 --gap.node-end 16 --gap.samples 5 --gap.debug false
+
+# 可选：覆盖 ILP 时间上限、接受 ILP 的 time_limit 可行解、调整 MGPA 超时
+python3 run.py gap --run-name demo-approx --gap.c-start 2 --gap.c-end 8 \
+  --gap.node-start 4 --gap.node-end 16 --gap.samples 5 \
+  --gap.ilp-time-limit 300 --gap.accept-approximate true --gap.mgpa-timeout 30
 ```
+
+GAP CSV 的 `status` 为 `ok`（ILP 证明最优）、`approx`（接受 ILP 的 time_limit 可行解）、
+`partial`（仅 MGPA 有解）或 NA；`ilp_status` 记录 ILP 原始状态（如 `optimal`、`time_limit`）。
+`approx` 的 gap 是“MGPA 相对 ILP 可行解”的差，可能为负，不再是最优性 gap。
 
 全局参数：`--run-name`（默认 `run`）、`--template-dir`（默认 `template`）、`--output-dir`（默认 `output`）、`--kernel`（默认 `build/kernel`，也可用 `NES_KERNEL` 环境变量）。
 
