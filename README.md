@@ -2,15 +2,24 @@
 
 边缘流处理算子放置的**离线**实验工程：用 C++ 实现 MGPA、baseline 与 ILP，在合成拓扑/执行图上评价 `paper.tex` 的 `eq:stream_target`，输出柱状图、热力图与 CSV。
 
-当前状态：**MGPA 核心、拓扑/执行图生成器、评测与文本可视化已完成**（53 个单测）；实验编排、baseline、ILP 与 CSV/SVG 输出尚未实现。设计口径见 [document/设计决策.md](document/设计决策.md)。
+当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比与放置耗时实验已完成**（60 个单测）；GAP/ILP 与 baseline 算法尚未实现。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)。
 
-## 构建与测试
+## 快速开始
 
 ```bash
 cmake -S . -B build -G Ninja
 cmake --build build -j
 ./build/offline_tests
+
+# baseline 对比（当前只有 MGPA）
+./build/offline_exp baseline --run-name demo --baseline.c-start 2 --baseline.c-end 8 --baseline.c-step 2
+
+# 放置阶段耗时热力图
+./build/offline_exp latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
+  --latency.node-start 4 --latency.node-end 16 --latency.samples 5
 ```
+
+输出在 `output/<run-name>/`，结构见 [output 文档](document/output文档.md)。
 
 也可以直接用 CTest：
 
@@ -32,15 +41,18 @@ cmake --build build-asan -j
 ```
 CMakeLists.txt
 src/
-  core/                 基础类型、规格模板、物理拓扑、执行图、放置/支付/输入、评测
-  generators/           拓扑生成、执行图生成、stable-only 可行性判定
-  algorithms/mgpa/      MGPA（Alg.1 baseline + Alg.2 增量放置 + 关键值支付）
-  io/                   拓扑/执行图/放置的文本可视化
-tests/                  单测（53 个：移植自 NES 的 MGPA 用例 + 生成器/评测用例）
-document/               设计决策等中文文档
+  core/                 类型、规格、拓扑、执行图、放置/支付/输入、评测
+  generators/           拓扑/执行图生成、可行性
+  algorithms/mgpa/      MGPA
+  experiments/          baseline、latency（GAP 待实现）
+  io/                   YAML、配置加载、文本/CSV/SVG/热力图
+  cli/                  offline_exp
+tests/                  单测（60 个）
+template/               topology/specs/baseline_graph/latency_graph
+document/               设计决策、启动、源码讲解、output
 ```
 
-后续会加入 `src/experiments/`、`src/cli/`、YAML/CSV/SVG 与 `template/`、`output/`，并按 `离线实验详细安排.md` 实现三个实验。
+后续：GAP/ILP、baseline 算法、文档补充。
 
 ## 当前已确认的关键口径
 
