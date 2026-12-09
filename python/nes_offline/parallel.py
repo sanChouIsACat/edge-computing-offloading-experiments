@@ -35,7 +35,7 @@ def worker_count() -> int:
             return max(1, int(configured))
         except ValueError:
             pass
-    return max(1, min(8, os.cpu_count() or 1))
+    return 16
 
 
 def _execute(task: KernelTask) -> TaskOutcome:
