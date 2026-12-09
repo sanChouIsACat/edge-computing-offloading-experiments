@@ -76,6 +76,15 @@ def normalized_placement_score(
     return max(0.0, min(1.0, score + (1.0 - beta)))
 
 
+def total_capacity_possible(instance: TopologyInstance, graph: Graph) -> bool:
+    """Necessary condition for any placement: total demand must fit total node capacity."""
+    demand_compute = sum(demand.compute for demand in graph.operators.values())
+    demand_memory = sum(demand.memory for demand in graph.operators.values())
+    capacity_compute = sum(node.compute for node in instance.topology.nodes)
+    capacity_memory = sum(node.memory for node in instance.topology.nodes)
+    return demand_compute <= capacity_compute and demand_memory <= capacity_memory
+
+
 def average_hops(instance: TopologyInstance, graph: Graph, placement: dict[int, int]) -> float:
     if not graph.edges:
         return 0.0

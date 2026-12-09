@@ -49,7 +49,8 @@ def bar_chart(path: Path, title: str, entries: list[tuple[str, float | None]]) -
     axis.set_xticks(positions)
     axis.set_xticklabels(labels)
     axis.set_ylim(minimum, maximum)
-    axis.set_ylabel("score")
+    axis.set_xlabel("algorithm")
+    axis.set_ylabel("normalized W (dimensionless, 0-1)")
     axis.set_title(title)
     axis.spines["top"].set_visible(False)
     axis.spines["right"].set_visible(False)
@@ -66,6 +67,9 @@ def heatmap(
     values: list[list[float | None]],
     minimum: float,
     maximum: float,
+    x_label: str = "charging stations C",
+    y_label: str = "graph nodes N",
+    colorbar_label: str = "value",
 ) -> None:
     _ensure_parent(path)
     if maximum <= minimum:
@@ -85,14 +89,14 @@ def heatmap(
     axis.set_xticklabels(x_labels)
     axis.set_yticks(np.arange(len(y_labels)))
     axis.set_yticklabels(y_labels)
-    axis.set_xlabel("stations")
-    axis.set_ylabel("graph nodes")
+    axis.set_xlabel(x_label)
+    axis.set_ylabel(y_label)
     axis.set_title(title)
     for row in range(len(y_labels)):
         for column in range(len(x_labels)):
             if np.isnan(array[row, column]):
                 axis.text(column, row, "NA", ha="center", va="center", fontsize=8)
-    figure.colorbar(image, ax=axis, label="value")
+    figure.colorbar(image, ax=axis, label=colorbar_label)
     figure.tight_layout()
     figure.savefig(path, format="svg")
     plt.close(figure)

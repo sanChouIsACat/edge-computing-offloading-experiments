@@ -10,7 +10,13 @@ from dataclasses import replace
 from pathlib import Path
 
 from .config import Templates
-from .evaluate import average_hops, check_placement, normalized_placement_score, placement_score
+from .evaluate import (
+    average_hops,
+    check_placement,
+    normalized_placement_score,
+    placement_score,
+    total_capacity_possible,
+)
 from .graph import generate_graph
 from .instance import write_instance
 from .kernel import run_kernel
@@ -19,6 +25,8 @@ from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
 
 DEFAULT_BASELINE_ALGORITHMS = ["MGPA", "RTR-W", "MST-Greedy", "SOO", "NEMO-GEN", "CESP"]
+KERNEL_TIMEOUT_S = 60.0
+GAP_KERNEL_TIMEOUT_S = 120.0
 
 # CLI 用简称；output 的实验目录用文档里的实验全名。
 EXPERIMENT_DIR_NAMES = {
@@ -98,7 +106,9 @@ def run_baseline(
         for algorithm in algorithms:
             output_algo = sample_dir / algorithm
             try:
-                result = run_kernel(instance_dir, output_algo, algorithm, kernel_bin=kernel_bin)
+                result = run_kernel(
+                    instance_dir, output_algo, algorithm, kernel_bin=kernel_bin, timeout=KERNEL_TIMEOUT_S
+                )
             except Exception as exception:  # noqa: BLE001 - the orchestration records NA
                 summary.append(
                     {
@@ -193,6 +203,13 @@ def run_baseline(
             entries.append((algorithm, normalized))
 
         _write_metrics(sample_dir / "metrics.csv", sample_metrics)
+        print(
+            f"[baseline] C={stations}: "
+            + ", ".join(
+                f"{row['algorithm']}={row['normalized_score']}({row['status']})" for row in sample_metrics
+            ),
+            flush=True,
+        )
         bar_chart(experiment_dir / f"{stations}.svg", f"stations={stations} normalized W", entries)
     return {
         "experiment_dir": experiment_dir,
@@ -235,18 +252,22 @@ def run_latency(
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
+    # Generate the fixed graph at the largest C so that large-N graphs are feasible; small-C cells then
+    # legitimately show NA when the graph cannot fit.
+    graph_topology = topologies[c_values[-1]]
     graphs: dict[int, object | None] = {}
     failures: dict[int, str] = {}
     for nodes in n_values:
         try:
             graphs[nodes] = generate_graph(
                 replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
-                topologies[c_values[0]],
+                graph_topology,
                 templates.specs,
             )
         except Exception as exception:  # noqa: BLE001 - infeasible rows are NA
             graphs[nodes] = None
             failures[nodes] = str(exception)
+            print(f"[latency] graph N={nodes} infeasible: {exception}", flush=True)
 
     matrices: dict[str, list[list[float | None]]] = {
         algorithm: [[None for _ in c_values] for _ in n_values] for algorithm in algorithms
@@ -264,10 +285,27 @@ def run_latency(
                             "stations": stations,
                             "nodes": nodes,
                             "time_ms": "NA",
-                            "score": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
                             "status": f"NA: {failures[nodes]}",
                         }
                     )
+                continue
+
+            if not total_capacity_possible(instance, graph):
+                for algorithm in algorithms:
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA",
+                            "raw_score": "NA",
+                            "normalized_score": "NA",
+                            "status": "NA: total F/M capacity",
+                        }
+                    )
+                print(f"[latency] C={stations} N={nodes}: NA total F/M capacity", flush=True)
                 continue
 
             if debug:
@@ -282,6 +320,7 @@ def run_latency(
                 base = Path(base_value)
                 instance_dir = base / "instance"
                 write_instance(instance_dir, instance, graph, templates.placement)
+                cell_metrics: list[str] = []
                 for algorithm in algorithms:
                     output_algo = base / algorithm
                     times: list[float] = []
@@ -290,7 +329,9 @@ def run_latency(
                     status = "ok"
                     for _ in range(templates.graph.repeats):
                         try:
-                            result = run_kernel(instance_dir, output_algo, algorithm, kernel_bin=kernel_bin)
+                            result = run_kernel(
+                                instance_dir, output_algo, algorithm, kernel_bin=kernel_bin, timeout=KERNEL_TIMEOUT_S
+                            )
                         except Exception as exception:  # noqa: BLE001 - kernel failures are NA
                             status = f"NA: {exception}"
                             break
@@ -316,8 +357,13 @@ def run_latency(
                             "status": status,
                         }
                     )
+                    cell_metrics.append(
+                        f"{algorithm}={rows[-1]['normalized_score']}({status})"
+                    )
+                print(f"[latency] C={stations} N={nodes}: " + ", ".join(cell_metrics), flush=True)
 
     _write_metrics(experiment_dir / "times.csv", rows)
+    # Per-cell progress is printed below in the loop; keep aggregation after.
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
     all_times = [value for algorithm in algorithms for row in matrices[algorithm] for value in row if value is not None]
@@ -332,6 +378,9 @@ def run_latency(
             matrices[algorithm],
             minimum,
             maximum,
+            x_label="charging stations C",
+            y_label="graph nodes N",
+            colorbar_label="placement time (ms)",
         )
     return {"experiment_dir": experiment_dir, "cells": rows}
 
@@ -356,18 +405,22 @@ def run_gap(
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
+    # Generate the fixed graph at the largest C so that large-N graphs are feasible; small-C cells then
+    # legitimately show NA when the graph cannot fit.
+    graph_topology = topologies[c_values[-1]]
     graphs: dict[int, object | None] = {}
     failures: dict[int, str] = {}
     for nodes in n_values:
         try:
             graphs[nodes] = generate_graph(
                 replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
-                topologies[c_values[0]],
+                graph_topology,
                 templates.specs,
             )
         except Exception as exception:  # noqa: BLE001 - infeasible rows are NA
             graphs[nodes] = None
             failures[nodes] = str(exception)
+            print(f"[gap] graph N={nodes} infeasible: {exception}", flush=True)
 
     ilp_values = [[None for _ in c_values] for _ in n_values]
     mgpa_values = [[None for _ in c_values] for _ in n_values]
@@ -408,6 +461,37 @@ def run_gap(
                     )
                 continue
 
+            if not total_capacity_possible(instance, graph):
+                rows.append(
+                    {
+                        "stations": stations,
+                        "nodes": nodes,
+                        "ilp_score": "NA",
+                        "mgpa_score": "NA",
+                        "ilp_raw_score": "NA",
+                        "mgpa_raw_score": "NA",
+                        "gap": "NA",
+                        "ilp_ms": "NA",
+                        "mgpa_ms": "NA",
+                        "status": "NA: total F/M capacity",
+                    }
+                )
+                for csv_algorithm in ("ILP", "MGPA"):
+                    csv_rows.append(
+                        {
+                            "algorithm": csv_algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "score": "NA",
+                            "raw_score": "NA",
+                            "time_ms": "NA",
+                            "gap": "NA",
+                            "status": "NA: total F/M capacity",
+                        }
+                    )
+                print(f"[gap] C={stations} N={nodes}: NA total F/M capacity", flush=True)
+                continue
+
             if debug:
                 base = experiment_dir / f"{stations}_{nodes}"
                 base.mkdir(parents=True, exist_ok=True)
@@ -428,12 +512,15 @@ def run_gap(
                     ilp_mip_gap=templates.ilp_mip_gap,
                 )
                 try:
-                    mgpa = run_kernel(instance_dir, base / "MGPA", "MGPA", kernel_bin=kernel_bin)
+                    mgpa = run_kernel(
+                        instance_dir, base / "MGPA", "MGPA", kernel_bin=kernel_bin, timeout=GAP_KERNEL_TIMEOUT_S
+                    )
                     ilp = run_kernel(
                         instance_dir,
                         base / "ILP",
                         "ILP",
                         kernel_bin=kernel_bin,
+                        timeout=GAP_KERNEL_TIMEOUT_S,
                         time_limit=templates.ilp_time_limit_s,
                         mip_gap=templates.ilp_mip_gap,
                     )
@@ -563,11 +650,22 @@ def run_gap(
     _write_metrics(experiment_dir / "gap.csv", csv_rows)
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
-    for name, matrix, title in (
-        ("ILP", ilp_values, "ILP normalized W"),
-        ("MGPA", mgpa_values, "MGPA normalized W"),
-        ("gap", gap_values, "GAP of normalized W"),
+    for name, matrix, title, colorbar_label in (
+        ("ILP", ilp_values, "ILP normalized W", "normalized W (dimensionless, 0-1)"),
+        ("MGPA", mgpa_values, "MGPA normalized W", "normalized W (dimensionless, 0-1)"),
+        ("gap", gap_values, "GAP of normalized W", "relative gap (dimensionless)"),
     ):
         minimum, maximum = _matrix_range(matrix)
-        heatmap(experiment_dir / f"{name}.svg", title, station_labels, node_labels, matrix, minimum, maximum)
+        heatmap(
+            experiment_dir / f"{name}.svg",
+            title,
+            station_labels,
+            node_labels,
+            matrix,
+            minimum,
+            maximum,
+            x_label="charging stations C",
+            y_label="graph nodes N",
+            colorbar_label=colorbar_label,
+        )
     return {"experiment_dir": experiment_dir, "cells": rows}
