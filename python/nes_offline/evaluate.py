@@ -1,0 +1,93 @@
+"""Python-side W evaluation and legality checks. The C++ kernel computes the same values for cross-checking."""
+
+from __future__ import annotations
+
+import math
+
+from .graph import pins_for
+from .model import Graph, Topology, TopologyInstance
+
+
+def locality_weight(topology: Topology, frm: int, to: int, hop_decay: float) -> float:
+    if frm == to:
+        return 1.0
+    distance = topology.hop_distance(frm, to)
+    if distance is None:
+        return 0.0
+    return math.pow(hop_decay, float(distance))
+
+
+def operator_score(
+    topology: Topology,
+    graph: Graph,
+    placement: dict[int, int],
+    operator: int,
+    node: int,
+    node_cost: float,
+    beta: float,
+    hop_decay: float,
+) -> float:
+    consumers_per_node: dict[int, int] = {}
+    for consumer in graph.consumers_of(operator):
+        host = placement[consumer]
+        consumers_per_node[host] = consumers_per_node.get(host, 0) + 1
+    locality = 0.0
+    for target, count in consumers_per_node.items():
+        locality += locality_weight(topology, node, target, hop_decay) / float(count + 1)
+    demand = graph.operators[operator]
+    return beta * locality - (1.0 - beta) * float(demand.compute) * node_cost
+
+
+def placement_score(
+    instance: TopologyInstance, graph: Graph, placement: dict[int, int], beta: float, hop_decay: float
+) -> float:
+    total = 0.0
+    for operator in sorted(graph.operators):
+        node = placement[operator]
+        total += operator_score(
+            instance.topology, graph, placement, operator, node, instance.topology.node(node).cost, beta, hop_decay
+        )
+    return total
+
+
+def average_hops(instance: TopologyInstance, graph: Graph, placement: dict[int, int]) -> float:
+    if not graph.edges:
+        return 0.0
+    total = 0.0
+    for producer, consumer in graph.edges:
+        frm = placement[producer]
+        to = placement[consumer]
+        if frm == to:
+            continue
+        distance = instance.topology.hop_distance(frm, to)
+        if distance is None:
+            raise ValueError("placement makes an edge unreachable")
+        total += float(distance)
+    return total / float(len(graph.edges))
+
+
+def check_placement(instance: TopologyInstance, graph: Graph, placement: dict[int, int]) -> str | None:
+    """Returns None when legal, otherwise a human-readable reason."""
+    if set(placement) != set(graph.operators):
+        return "placement does not cover every operator"
+    pins = pins_for(graph, instance.layout)
+    used: dict[int, list[int]] = {}
+    for operator in graph.operator_ids():
+        node = placement[operator]
+        if not instance.topology.contains(node):
+            return f"operator {operator} uses an unknown node"
+        if operator in pins and pins[operator] != node:
+            return f"operator {operator} was moved away from its pin"
+        demand = graph.operators[operator]
+        capacity = used.setdefault(node, [0, 0])
+        capacity[0] += demand.compute
+        capacity[1] += demand.memory
+        for consumer in graph.consumers_of(operator):
+            consumer_node = placement[consumer]
+            if node != consumer_node and instance.topology.hop_distance(node, consumer_node) is None:
+                return "operator edge is unreachable"
+    for node, capacity in used.items():
+        spec = instance.topology.node(node)
+        if capacity[0] > spec.compute or capacity[1] > spec.memory:
+            return f"node {node} exceeds its capacity"
+    return None
