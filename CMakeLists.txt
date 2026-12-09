@@ -28,23 +28,10 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(offline_core
-  src/core/Specs.cpp
   src/core/Evaluation.cpp
   src/core/Legality.cpp
   src/core/Topology.cpp
   src/core/OperatorGraph.cpp
-  src/generators/TopologyGenerator.cpp
-  src/generators/GraphGenerator.cpp
-  src/generators/Feasibility.cpp
-  src/io/TextRender.cpp
-  src/io/Yaml.cpp
-  src/io/ConfigLoader.cpp
-  src/io/Csv.cpp
-  src/io/Svg.cpp
-  src/io/Heatmap.cpp
-  src/experiments/BaselineExperiment.cpp
-  src/experiments/LatencyExperiment.cpp
-  src/experiments/GapExperiment.cpp
   src/algorithms/mgpa/MGPAPlacement.cpp
   src/algorithms/ilp/IlpPlacement.cpp
   src/algorithms/baselines/Baselines.cpp
@@ -61,26 +48,16 @@ add_executable(kernel
 target_link_libraries(kernel PRIVATE offline_core)
 target_compile_options(kernel PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(offline_exp src/cli/main.cpp)
-target_link_libraries(offline_exp PRIVATE offline_core)
-target_compile_options(offline_exp PRIVATE -Wall -Wextra -Wpedantic)
-
 enable_testing()
 
 add_executable(offline_tests
   tests/main.cpp
   tests/MGPAPlacementTest.cpp
-  tests/GeneratorTest.cpp
   tests/EvaluationTest.cpp
-  tests/YamlConfigTest.cpp
-  tests/BaselineExperimentTest.cpp
-  tests/LatencyExperimentTest.cpp
   tests/IlpTest.cpp
-  tests/GapExperimentTest.cpp
   tests/BaselinesTest.cpp
 )
 target_link_libraries(offline_tests PRIVATE offline_core)
 target_compile_options(offline_tests PRIVATE -Wall -Wextra -Wpedantic)
-target_compile_definitions(offline_tests PRIVATE OFFLINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 add_test(NAME offline_tests COMMAND offline_tests)
