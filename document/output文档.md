@@ -1,149 +1,131 @@
 # output 文档
 
-所有结果在 `output/<编排名称>/<实验名称>/`。`<编排名称>` 是命令行 `--run-name`；实验名称当前为 `baseline`、`latency`。目录不存在时自动创建；同一编排名称重复运行会覆盖同名文件。
+所有结果在 `output/<编排名称>/<实验名称>/`。`<编排名称>` 是 `--run-name`；实验名称为 `baseline`、`latency`、`gap`。目录自动创建；同名重跑会覆盖同名文件。
+
+## 0. 通用：内核实例与输出
+
+每个采样实例的目录（`instance/`）是 Python 写给 C++ 内核的唯一接口：
+
+| 文件 | 列 | 含义 |
+|---|---|---|
+| `nodes.csv` | `id,name,kind,compute,memory,cost` | 物理节点；kind 为 STABLE/TEMPORARY |
+| `links.csv` | `from,to` | 有向弧（无向边存两条） |
+| `operators.csv` | `id,compute,memory` | 逐算子 F_o/M_o |
+| `edges.csv` | `producer,consumer` | 执行图边 |
+| `pins.csv` | `operator,node` | source/sink pin |
+| `params.txt` | key=value | `beta`/`hop_decay`/`alpha_bar`/`bid_step`；gap 额外有 `ilp_time_limit_s`/`ilp_mip_gap` |
+
+每个算法目录（如 `mgpa/`）由内核和 Python 写出：
+
+| 文件 | 含义 |
+|---|---|
+| `placement.csv` | `operator,node` |
+| `payments.csv` | 临时节点支付；非 MGPA 为空表头 |
+| `metrics.csv` | key/value：algorithm/status/score/avg_hops/time_ms/payment_total/native.* |
+| `placement.txt` | 文档格式的 `node_x -> 节点名` |
+| `python_metrics.csv` | Python 独立计算的 score/avg_hops/time/status（交叉校验） |
+
+`metrics.csv` 的 `score` 用 `eq:stream_target`；临时节点用真实 α。`payment_total` 是 MGPA 平台支付，不混进 W。
 
 ## 1. baseline
 
 ```
 output/<run>/baseline/
-├── graph.txt                     # repeat 0 的执行图实例（source/sink pin 在最小 C 的 NodeId）
-├── graph_r<r>.txt                # repeat r>0 的执行图实例
+├── graph.txt                     # 执行图实例（逻辑 pin 在最小 C 的 NodeId）
 ├── scores.csv                    # 汇总
-├── <C>.svg                       # 每个 C 一张柱状图
+├── <C>.svg                       # 每个 C 一张柱状图（mgpa+b1..b5）
 └── stations_<C>/
-    ├── topology.txt              # 该 C 的拓扑实例
-    └── mgpa/
-        ├── placement.txt         # repeats == 1 时的放置
-        ├── metrics.csv           # repeats == 1 时的指标（一行）
-        └── repeat_<r>/            # repeats > 1 时每个 repeat 一套
-            ├── placement.txt
-            └── metrics.csv
+    ├── topology.txt
+    ├── graph.txt
+    ├── instance/                 # 内核实例 CSV
+    ├── mgpa/ b1/ b2/ b3/ b4/ b5/
+    │   ├── placement.csv / placement.txt
+    │   ├── payments.csv
+    │   ├── metrics.csv
+    │   └── python_metrics.csv
 ```
 
 ### `scores.csv`
 
 | 列 | 含义 |
 |---|---|
-| `algorithm` | 当前为 `MGPA`；接入 baseline 后每行一个算法 |
+| `algorithm` | mgpa/b1..b5 |
 | `stations` | C |
-| `score` | 该 C 上所有 repeat 的 `eq:stream_target` 均值 |
-| `time_ms` | 算法墙钟时间均值（不含生成/评测/写盘） |
-| `status` | `ok` / `partial`（部分 repeat 失败）/ `NA` |
+| `score` | 该 C 的 W 总分（失败为 NA） |
+| `time_ms` | 内核算法墙钟时间 |
+| `status` | ok / NA: ... |
 
-### `mgpa/metrics.csv`
+### 柱状图
 
-| 列 | 含义 |
-|---|---|
-| `repeat` | repeat 编号；`mean` 为均值行（仅 repeats>1） |
-| `algorithm` | `MGPA` |
-| `stations` | C |
-| `score` | `eq:stream_target` 总值 |
-| `avg_hops` | 所有边的平均最短跳数（同节点记 0） |
-| `time_ms` | `placeMGPA` 墙钟时间 |
-| `baseline_ms` | Alg.1 阶段耗时 |
-| `knapsack_ms` | 逐临时节点背包 + 迁移耗时 |
-| `payment_ms` | 关键值支付耗时 |
-| `payment_reruns` | 支付积分的重算次数 |
-| `payment_total` | `Σ t_i`（临时节点的总支付） |
-| `status` | `ok` / `NA: ...` |
-
-注意：`score` 用真实 α 作为临时节点的 `c_n`；`payment_total` 是平台实际支付，单独记录，不混进 `eq:stream_target`。
-
-### 柱状图 `<C>.svg`
-
-- 横坐标：算法名（当前只有 `MGPA`）；
-- 纵坐标：score，含 0 基线；负分柱向下；
-- NA 为灰色 `NA` 柱；
-- 图标题 `stations=<C>`。
-
-### `topology.txt` / `graph.txt` / `placement.txt`
-
-按 `离线实验详细安排.md` 的文本可视化约定：
-
-- 拓扑节点：`cloud_1[内存：32G，CPU核心数量：16，运营成本：1元/秒]`；边 `cloud_1 -> edge_1`（无向边存双向弧，所以会出现两条）。
-- 执行图节点：`node_1{需求内存：1G，需求核心：1}`；边 `node_1 -> node_2`。
-- 放置：`node_1 -> charger_1`。
+横轴算法，纵轴 W；含 0 基线；NA 灰柱；标题 `stations=<C>`。
 
 ## 2. latency
 
 ```
 output/<run>/latency/
-├── MGPA.svg                      # 热力图（当前一个算法一张）
-├── times.csv                     # 详细数据
+├── mgpa.svg b1.svg ... b5.svg    # 每个算法一张热力图，共享色标
+├── times.csv
 └── stations_<C>_nodes_<N>/        # 仅 --latency.debug true
     ├── topology.txt
     ├── graph.txt
-    └── mgpa/
-        ├── placement.txt
-        └── metrics.csv
+    ├── instance/
+    └── <algo>/placement.txt + 内核输出
 ```
 
 ### `times.csv`
 
 | 列 | 含义 |
 |---|---|
-| `algorithm` | `MGPA` |
+| `algorithm` | mgpa/b1..b5 |
 | `stations` | C（x 轴） |
-| `nodes` | 执行图算子总数（y 轴，含 source/sink） |
+| `nodes` | 执行图节点总数（y 轴，含 source/sink） |
 | `time_ms` | 该单元 `repeats` 次计时的中位数 |
-| `score` | 该单元的平均 score（辅助列） |
-| `status` | `ok` / `NA: ...`（图不可行或放置失败） |
+| `score` | 该单元的 W（辅助列） |
+| `status` | ok / NA: ... |
 
-### `MGPA.svg`
+### 热力图
 
-- x 轴：C；y 轴：执行图节点数；
-- 颜色：耗时，按**所有算法共享**的 min/max 归一化（当前只有 MGPA，因此是它自己的范围）；
-- 灰色 `NA` 单元；
-- 底部有色标与 min/max（ms）。
+- x=C，y=执行图节点数；
+- 颜色=耗时，按**所有算法共享**的 min/max 归一化；
+- 灰色 NA；
+- 每个算法一张 `<algo>.svg`。
 
-### 热力图规则
-
-- 图的每个 N 在最小 C 生成一次，之后对每个 C `repinGraph`；
-- 同一 N 的图结构固定；若在最小 C 就不可行，该 N 的所有 C 单元都是 NA；
-- `debug=true` 时每个单元写实例；`false` 时只写热力图和 CSV。
-
-## 3. GAP
+## 3. gap
 
 ```
 output/<run>/gap/
-├── ILP.svg                       # ILP 最优分数热力图
-├── MGPA.svg                      # MGPA 分数热力图
-├── gap.svg                       # (ILP - MGPA) / |ILP| 热力图
-├── gap.csv                       # 详细数据
+├── ILP.svg                       # ILP 最优分数
+├── MGPA.svg                      # MGPA 分数
+├── gap.svg                       # (ILP-MGPA)/|ILP|
+├── gap.csv
 └── stations_<C>_nodes_<N>/        # 仅 --gap.debug true
     ├── topology.txt
     ├── graph.txt
-    ├── ilp/placement.txt
-    ├── mgpa/placement.txt
-    └── metrics.csv
+    ├── instance/
+    ├── ilp/placement.txt + 内核输出
+    └── mgpa/placement.txt + 内核输出
 ```
 
 ### `gap.csv`
 
 | 列 | 含义 |
 |---|---|
-| `stations` | C（x 轴） |
-| `nodes` | 执行图算子总数（y 轴，含 source/sink） |
-| `ilp_score` | ILP 最优放置的 `eq:stream_target` 分数 |
-| `mgpa_score` | MGPA 放置的分数 |
-| `gap` | `(ILP − MGPA) / |ILP|`；`|ILP| < 1e-9` 时为绝对差 |
-| `ilp_ms` | ILP 建模 + HiGHS 求解的墙钟时间 |
-| `mgpa_ms` | MGPA 墙钟时间 |
-| `status` | `ok` / `NA: ...`（ILP 超时/未证明最优、MGPA 失败、图不可行） |
+| `stations` | C（x） |
+| `nodes` | 执行图节点数（y） |
+| `ilp_score` | ILP 的 W |
+| `mgpa_score` | MGPA 的 W |
+| `gap` | `(ILP−MGPA)/|ILP|`；`|ILP|<1e-9` 时用绝对差 |
+| `ilp_ms` | ILP 建模+HiGHS |
+| `mgpa_ms` | MGPA |
+| `status` | ok / NA: ... |
 
 ### 三张热力图
 
-- 横轴 C，纵轴执行图节点数；
-- `ILP.svg`、`MGPA.svg`、`gap.svg` 各自按自己的 min/max 归一化（与 latency 的“多算法共享色标”不同，GAP 是三个不同指标）；
-- 灰色 `NA`；底部色标给出该图的 min/max。
-
-### debug
-
-`stations_<C>_nodes_<N>/` 下是拓扑、该 C 下重绑 pin 的执行图、ILP/MGPA 放置与 `metrics.csv`（两行，algorithm=ILP/MGPA）。
+x=C，y=执行图节点数；ILP/MGPA/gap **各自**按自己的 min/max 归一化；NA 灰色。
 
 ## 4. 状态与失败
 
-- `ok`：放置合法且评分成功。
-- `partial`：baseline 的多个 repeat 中部分失败；均值只统计成功的 repeat。
-- `NA`：拓扑/图生成失败、MGPA 抛 `PlacementFailure`、ILP 超时等；CSV 写 `NA`，图里灰色。
-- 写入失败（磁盘/权限）会直接抛错，不会静默产生空结果。
+- `ok`：算法输出合法，W 成功。
+- `NA: ...`：图不可行、内核失败、ILP 超时/未证明最优等。
+- latency 的共享色标只统计成功单元；全失败时色标为 0–1。
+- 写入失败会直接抛错，不静默产生空结果。

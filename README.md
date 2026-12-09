@@ -1,75 +1,111 @@
 # nes-exps-offline
 
-边缘流处理算子放置的**离线**实验工程：用 C++ 实现 MGPA、baseline 与 ILP，在合成拓扑/执行图上评价 `paper.tex` 的 `eq:stream_target`，输出柱状图、热力图与 CSV。
+边缘流处理算子放置的**离线**实验工程：**C++ 只实现内核/算法，Python 负责数据生成、编排、评分和输出**。C++ 内核包含 MGPA、精确 ILP 与 5 个适配后的 baseline；Python 负责拓扑/执行图生成、实例写出、调用 kernel、计算 `eq:stream_target`、画柱状图/热力图、写 CSV。
 
-当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比、放置耗时与最优 GAP 三个实验已完成**（64 个单测）；三个外部 baseline 算法按当前决定暂不接入（baseline 实验为 MGPA-only），接口已预留。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)，五篇 baseline 的模型对齐见 [baseline 模型对齐](document/baseline模型对齐.md)。
+## 架构
 
-## 快速开始
+```
+template/*.yaml
+   │  Python: config/topology/graph
+   ▼
+CSV instance (nodes/links/operators/edges/pins/params)
+   │  Python: kernel.run_kernel
+   ▼
+C++ kernel (MGPA / ILP / B1..B5)
+   │  placement.csv / payments.csv / metrics.csv
+   ▼
+Python: W 评分、CSV、SVG 柱状图/热力图
+   ▼
+output/<run>/<baseline|latency|gap>/...
+```
 
-首次配置会通过 CMake FetchContent 拉取并编译 HiGHS（ILP/GAP 使用），需要网络；之后增量构建很快。
+**内核输入与 MGPA 完全一致**：拓扑（节点 F/M/α/kind/name、链路）、执行图（逐算子 F/M、边、pin）、β/γ/支付网格。baseline 缺失的参数（带宽、速率、选择性、DAF、层标签等）在 C++ 内核中**按固定默认值硬编码**；多余的列/字段被内核忽略。
+
+## 构建
+
+C++ 内核（首次配置会通过 FetchContent 拉取并编译 HiGHS v1.11.0，需要网络；之后增量很快）：
 
 ```bash
 cmake -S . -B build -G Ninja
 cmake --build build -j
 ./build/offline_tests
-
-# baseline 对比（当前只有 MGPA）
-./build/offline_exp baseline --run-name demo --baseline.c-start 2 --baseline.c-end 8 --baseline.c-step 2
-
-# 放置阶段耗时热力图
-./build/offline_exp latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
-  --latency.node-start 4 --latency.node-end 16 --latency.samples 5
-
-# 最优 GAP（ILP vs MGPA，三张热力图）
-./build/offline_exp gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
-  --gap.node-start 4 --gap.node-end 16 --gap.samples 5
 ```
 
-输出在 `output/<run-name>/`，结构见 [output 文档](document/output文档.md)。
-
-也可以直接用 CTest：
+Python 依赖：
 
 ```bash
-cd build && ctest --output-on-failure
+python3 -m pip install -r requirements.txt
 ```
 
-ASan/UBSan：
+## 运行
 
 ```bash
-cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
-cmake --build build-asan -j
-./build-asan/offline_tests
+# baseline 对比：MGPA + B1..B5
+python3 run.py baseline --run-name demo --baseline.c-start 2 --baseline.c-end 8 --baseline.c-step 2
+
+# 放置阶段耗时：C × 执行图节点数
+python3 run.py latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
+  --latency.node-start 4 --latency.node-end 16 --latency.samples 5 --latency.debug false
+
+# 最优 GAP：ILP vs MGPA
+python3 run.py gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
+  --gap.node-start 4 --gap.node-end 16 --gap.samples 5 --gap.debug false
 ```
+
+全局参数：`--run-name`（默认 `run`）、`--template-dir`（默认 `template`）、`--output-dir`（默认 `output`）、`--kernel`（默认 `build/kernel`，也可用 `NES_KERNEL` 环境变量）。
+
+## 算法与硬编码默认值
+
+| 算法 | 来源 | 缺失参数的处理（硬编码） |
+|---|---|---|
+| MGPA | 本文 | 正常机制；支付/报价完整 |
+| ILP | `eq:stream_target` | 精确 MILP；临时节点按自有节点、真实 α |
+| B1 | Veith'18 | hop latency=1，无带宽/速率；逆拓扑 RTR + 静态响应时间代理 |
+| B2 | Lambert'20 | 链路带宽=1、边权=1、单副本；槽位由 F/M 推导；GreedySlots/Distance |
+| B3 | SOO'21 | 节点名前缀映射 Cloud/Fog/Car；rate/selectivity=1、B=1；每源流边割 + 副本折叠 |
+| B4 | NEMO'24 | 通用 DAG 用 NEMO-GEN（单副本、容量惩罚最近邻，ρ=1）；不做 DAF/复制 |
+| B5 | CESP'20 | CESP-lite MILP；AR/选择性/压缩=1，CPU 单价=α，Mem/BW=0，hop 时延 |
+
+注意：B1–B5 是**适配版**，不是逐行复现论文；B3/B5 的简化最多，详见 [baseline 模型对齐](document/baseline模型对齐.md)。
 
 ## 目录
 
 ```
 CMakeLists.txt
 src/
-  core/                 类型、规格、拓扑、执行图、放置/支付/输入、评测
-  generators/           拓扑/执行图生成、可行性
+  core/                 类型、拓扑、执行图、放置/支付/输入、W 评测、合法性
   algorithms/mgpa/      MGPA
   algorithms/ilp/       eq:stream_target 的精确 MILP（HiGHS）
-  experiments/          baseline、latency、gap
-  io/                   YAML、配置加载、文本/CSV/SVG/柱状图/热力图
-  cli/                  offline_exp
-tests/                  单测（64 个）
+  algorithms/baselines/ B1..B5
+  kernel/               CSV 内核实例读写 + kernel CLI
+tests/                  C++ 单测（44 个）
+python/nes_offline/     Python 编排：config/topology/graph/instance/kernel/evaluate/plot/render/experiments/cli
+python/tests/           Python 单测（8 个）
 template/               topology/specs/{baseline,latency,gap}_graph
-document/               设计决策、启动、源码讲解、output
+document/               设计决策、启动、源码讲解、output、baseline 对齐
+run.py                  Python 入口
+run_tests.py            Python 测试入口
 ```
 
-后续：接入三个外部 baseline 算法（用户确定选型后）。
+## 测试
 
-## 当前已确认的关键口径
+```bash
+./build/offline_tests      # C++ 44 passed
+python3 run_tests.py       # Python 8 passed
+```
 
-- 物理拓扑按文档字面实现为**无向全连接**：云内全连接、云-边完全二部、边-站（每边 E 站，默认 edge↔charger 网关）、站内 charger+D 车全连接、边层不互联；无向边存双向弧。`edgeConnectsStationCars=true` 可让 edge 直连站内每个 car。
-- 逐算子 `F_o/M_o`，从 `specs.yaml` 的模板采样；真正的 2D 背包与内存约束。
-- 评价用 `eq:stream_target`，临时节点的 `c_n` 取真实 α；支付/单价单独记录。
-- baseline 与 ILP 把临时节点当作自有节点处理（后续实现）。
-- ILP 限制在 `|O|≤25`、`|N|≤80`，超时/未证明最优记 `NA`。
+C++ 覆盖 MGPA、ILP（与暴力枚举对照）、5 个 baseline 的合法性/确定性；Python 覆盖拓扑/执行图生成、W 评分、kernel 集成、baseline/latency/gap 编排。
+
+## 文档
+
+- [设计决策](document/设计决策.md)
+- [启动文档](document/启动文档.md)
+- [源码讲解](document/源码讲解.md)
+- [output 文档](document/output文档.md)
+- [五篇 baseline 模型对齐](document/baseline模型对齐.md)
 
 ## 说明
 
-- 仓库根目录的 `paper.tex`、`离线实验详细安排.md` 是指向外部路径的 symlink，仅作输入参考，不纳入 git。
-- MGPA 核心改编自 NebulaStream（Apache-2.0），保留原许可头；独立工程不链接 NebulaStream 的其他模块。
+- 拓扑按文档字面实现为无向全连接；edge 只连 charger 网关（已确认）；`edge_connects_station_cars: true` 可改为直连站内 car。
+- GAP 的 ILP 按 `|O|≤25、|N|≤80` 设计；超时/未证明最优记 NA。
+- 首次构建需要网络拉取 HiGHS；如已有源码，可加 `-DFETCHCONTENT_SOURCE_DIR_HIGHS=/path/to/HiGHS`。
