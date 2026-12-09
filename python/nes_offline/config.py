@@ -74,6 +74,8 @@ class Templates:
     specs: SpecSheet
     graph: GraphConfig
     placement: PlacementConfig
+    ilp_time_limit_s: float = 30.0
+    ilp_mip_gap: float = 0.0
 
 
 def _read_node_spec(node: dict, fallback_id: str) -> NodeSpecTemplate:
@@ -188,4 +190,11 @@ def load_templates(topology_path: Path, specs_path: Path, graph_path: Path) -> T
         raise ValueError("topology.sink_cloud and graph.sink_cloud must match")
     if graph.sources > topology.stations:
         raise ValueError("graph.sources must not exceed topology.stations")
-    return Templates(topology=topology, specs=specs, graph=graph, placement=placement)
+    return Templates(
+        topology=topology,
+        specs=specs,
+        graph=graph,
+        placement=placement,
+        ilp_time_limit_s=float(graph_root.get("ilp_time_limit_s", 30.0)),
+        ilp_mip_gap=float(graph_root.get("ilp_mip_gap", 0.0)),
+    )

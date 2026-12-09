@@ -1,21 +1,24 @@
-"""Python orchestration: baseline comparison (latency/GAP will be ported in the next step)."""
+"""Python orchestration for the baseline, latency and GAP experiments."""
 
 from __future__ import annotations
 
 import csv
-import shutil
+import statistics
+import tempfile
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
 from .config import Templates
 from .evaluate import average_hops, check_placement, placement_score
-from .graph import generate_graph, pins_for
+from .graph import generate_graph
 from .instance import write_instance
-from .kernel import KernelResult, run_kernel
-from .model import Graph, TopologyInstance
-from .plot import bar_chart
+from .kernel import run_kernel
+from .plot import bar_chart, heatmap
 from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
+
+DEFAULT_BASELINE_ALGORITHMS = ["mgpa", "b1", "b2", "b3", "b4", "b5"]
 
 
 def sample_values(start: int, end: int, count: int) -> list[int]:
@@ -59,9 +62,9 @@ def run_baseline(
     kernel_bin: Path | None = None,
     algorithms: list[str] | None = None,
 ) -> dict:
-    if c_step <= 0:
-        raise ValueError("c_step must be positive")
-    algorithms = algorithms or ["mgpa", "b1", "b2", "b3", "b4", "b5"]
+    if c_step <= 0 or c_end < c_start:
+        raise ValueError("baseline: invalid stations range/step")
+    algorithms = algorithms or list(DEFAULT_BASELINE_ALGORITHMS)
     if templates.graph.repeats != 1:
         raise NotImplementedError("baseline repeats > 1 will be ported with the full experiment matrix")
     if c_start < templates.graph.sources:
@@ -158,9 +161,292 @@ def run_baseline(
     }
 
 
-def run_latency(*args, **kwargs) -> dict:
-    raise NotImplementedError("latency orchestration will be ported to Python in the next step")
+def _matrix_range(matrix: list[list[float | None]]) -> tuple[float, float]:
+    values = [value for row in matrix for value in row if value is not None]
+    if not values:
+        return 0.0, 1.0
+    return min(values), max(values)
 
 
-def run_gap(*args, **kwargs) -> dict:
-    raise NotImplementedError("gap orchestration will be ported to Python in the next step")
+def _write_experiment_text(base: Path, instance, graph) -> None:
+    _write_text(base / "topology.txt", render_topology(instance))
+    _write_text(base / "graph.txt", render_graph(graph))
+
+
+def run_latency(
+    templates: Templates,
+    run_name: str,
+    c_start: int,
+    c_end: int,
+    node_start: int,
+    node_end: int,
+    samples: int,
+    debug: bool,
+    output_dir: Path,
+    kernel_bin: Path | None = None,
+    algorithms: list[str] | None = None,
+) -> dict:
+    algorithms = algorithms or list(DEFAULT_BASELINE_ALGORITHMS)
+    if templates.graph.repeats <= 0:
+        raise ValueError("graph.repeats must be positive")
+    c_values = sample_values(c_start, c_end, samples)
+    n_values = sample_values(node_start, node_end, samples)
+    experiment_dir = output_dir / run_name / "latency"
+    experiment_dir.mkdir(parents=True, exist_ok=True)
+
+    topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
+    graphs: dict[int, object | None] = {}
+    failures: dict[int, str] = {}
+    for nodes in n_values:
+        try:
+            graphs[nodes] = generate_graph(
+                replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
+                topologies[c_values[0]],
+                templates.specs,
+            )
+        except Exception as exception:  # noqa: BLE001 - infeasible rows are NA
+            graphs[nodes] = None
+            failures[nodes] = str(exception)
+
+    matrices: dict[str, list[list[float | None]]] = {
+        algorithm: [[None for _ in c_values] for _ in n_values] for algorithm in algorithms
+    }
+    rows: list[dict] = []
+    for column, stations in enumerate(c_values):
+        instance = topologies[stations]
+        for row, nodes in enumerate(n_values):
+            graph = graphs[nodes]
+            if graph is None:
+                for algorithm in algorithms:
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA",
+                            "score": "NA",
+                            "status": f"NA: {failures[nodes]}",
+                        }
+                    )
+                continue
+
+            if debug:
+                base = experiment_dir / f"stations_{stations}_nodes_{nodes}"
+                base.mkdir(parents=True, exist_ok=True)
+                _write_experiment_text(base, instance, graph)
+                context = nullcontext(base)
+            else:
+                context = tempfile.TemporaryDirectory()
+
+            with context as base_value:
+                base = Path(base_value)
+                instance_dir = base / "instance"
+                write_instance(instance_dir, instance, graph, templates.placement)
+                for algorithm in algorithms:
+                    output_algo = base / algorithm
+                    times: list[float] = []
+                    score: float | None = None
+                    status = "ok"
+                    for _ in range(templates.graph.repeats):
+                        try:
+                            result = run_kernel(instance_dir, output_algo, algorithm, kernel_bin=kernel_bin)
+                        except Exception as exception:  # noqa: BLE001 - kernel failures are NA
+                            status = f"NA: {exception}"
+                            break
+                        if result.status != "ok" or result.time_ms is None:
+                            status = f"NA: {result.status}"
+                            break
+                        times.append(result.time_ms)
+                        score = result.score
+                        if debug and result.placement:
+                            _write_text(output_algo / "placement.txt", render_placement(instance, graph, result.placement))
+                    time_ms = statistics.median(times) if status == "ok" and len(times) == templates.graph.repeats else None
+                    if time_ms is not None:
+                        matrices[algorithm][row][column] = time_ms
+                    rows.append(
+                        {
+                            "algorithm": algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
+                            "score": "NA" if score is None or time_ms is None else f"{score:.6f}",
+                            "status": status,
+                        }
+                    )
+
+    _write_metrics(experiment_dir / "times.csv", rows)
+    station_labels = [str(value) for value in c_values]
+    node_labels = [str(value) for value in n_values]
+    all_times = [value for algorithm in algorithms for row in matrices[algorithm] for value in row if value is not None]
+    minimum = min(all_times) if all_times else 0.0
+    maximum = max(all_times) if all_times else 1.0
+    for algorithm in algorithms:
+        heatmap(
+            experiment_dir / f"{algorithm}.svg",
+            f"{algorithm} placement time",
+            station_labels,
+            node_labels,
+            matrices[algorithm],
+            minimum,
+            maximum,
+        )
+    return {"experiment_dir": experiment_dir, "cells": rows}
+
+
+def run_gap(
+    templates: Templates,
+    run_name: str,
+    c_start: int,
+    c_end: int,
+    node_start: int,
+    node_end: int,
+    samples: int,
+    debug: bool,
+    output_dir: Path,
+    kernel_bin: Path | None = None,
+) -> dict:
+    if templates.graph.repeats != 1:
+        raise NotImplementedError("GAP requires graph.repeats = 1")
+    c_values = sample_values(c_start, c_end, samples)
+    n_values = sample_values(node_start, node_end, samples)
+    experiment_dir = output_dir / run_name / "gap"
+    experiment_dir.mkdir(parents=True, exist_ok=True)
+
+    topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
+    graphs: dict[int, object | None] = {}
+    failures: dict[int, str] = {}
+    for nodes in n_values:
+        try:
+            graphs[nodes] = generate_graph(
+                replace(templates.graph, nodes=nodes, seed=templates.graph.seed + nodes),
+                topologies[c_values[0]],
+                templates.specs,
+            )
+        except Exception as exception:  # noqa: BLE001 - infeasible rows are NA
+            graphs[nodes] = None
+            failures[nodes] = str(exception)
+
+    ilp_values = [[None for _ in c_values] for _ in n_values]
+    mgpa_values = [[None for _ in c_values] for _ in n_values]
+    gap_values = [[None for _ in c_values] for _ in n_values]
+    rows: list[dict] = []
+    for column, stations in enumerate(c_values):
+        instance = topologies[stations]
+        for row, nodes in enumerate(n_values):
+            graph = graphs[nodes]
+            if graph is None:
+                rows.append(
+                    {
+                        "stations": stations,
+                        "nodes": nodes,
+                        "ilp_score": "NA",
+                        "mgpa_score": "NA",
+                        "gap": "NA",
+                        "ilp_ms": "NA",
+                        "mgpa_ms": "NA",
+                        "status": f"NA: {failures[nodes]}",
+                    }
+                )
+                continue
+
+            if debug:
+                base = experiment_dir / f"stations_{stations}_nodes_{nodes}"
+                base.mkdir(parents=True, exist_ok=True)
+                _write_experiment_text(base, instance, graph)
+                context = nullcontext(base)
+            else:
+                context = tempfile.TemporaryDirectory()
+
+            with context as base_value:
+                base = Path(base_value)
+                instance_dir = base / "instance"
+                write_instance(
+                    instance_dir,
+                    instance,
+                    graph,
+                    templates.placement,
+                    ilp_time_limit_s=templates.ilp_time_limit_s,
+                    ilp_mip_gap=templates.ilp_mip_gap,
+                )
+                try:
+                    mgpa = run_kernel(instance_dir, base / "mgpa", "mgpa", kernel_bin=kernel_bin)
+                    ilp = run_kernel(
+                        instance_dir,
+                        base / "ilp",
+                        "ilp",
+                        kernel_bin=kernel_bin,
+                        time_limit=templates.ilp_time_limit_s,
+                        mip_gap=templates.ilp_mip_gap,
+                    )
+                except Exception as exception:  # noqa: BLE001 - kernel failures are NA
+                    rows.append(
+                        {
+                            "stations": stations,
+                            "nodes": nodes,
+                            "ilp_score": "NA",
+                            "mgpa_score": "NA",
+                            "gap": "NA",
+                            "ilp_ms": "NA",
+                            "mgpa_ms": "NA",
+                            "status": f"NA: {exception}",
+                        }
+                    )
+                    continue
+
+                status = "ok"
+                if mgpa.status != "ok" or not mgpa.placement:
+                    status = f"NA: mgpa {mgpa.status}"
+                elif ilp.status != "optimal" or not ilp.placement:
+                    status = f"NA: ilp {ilp.status}"
+
+                if status == "ok":
+                    mgpa_score = placement_score(
+                        instance, graph, mgpa.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
+                    ilp_score = placement_score(
+                        instance, graph, ilp.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
+                    gap = (ilp_score - mgpa_score) / abs(ilp_score) if abs(ilp_score) > 1e-9 else ilp_score - mgpa_score
+                    mgpa_values[row][column] = mgpa_score
+                    ilp_values[row][column] = ilp_score
+                    gap_values[row][column] = gap
+                    if debug:
+                        _write_text(base / "mgpa" / "placement.txt", render_placement(instance, graph, mgpa.placement))
+                        _write_text(base / "ilp" / "placement.txt", render_placement(instance, graph, ilp.placement))
+                    rows.append(
+                        {
+                            "stations": stations,
+                            "nodes": nodes,
+                            "ilp_score": f"{ilp_score:.6f}",
+                            "mgpa_score": f"{mgpa_score:.6f}",
+                            "gap": f"{gap:.6f}",
+                            "ilp_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
+                            "mgpa_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
+                            "status": status,
+                        }
+                    )
+                else:
+                    rows.append(
+                        {
+                            "stations": stations,
+                            "nodes": nodes,
+                            "ilp_score": "NA",
+                            "mgpa_score": "NA",
+                            "gap": "NA",
+                            "ilp_ms": "NA",
+                            "mgpa_ms": "NA",
+                            "status": status,
+                        }
+                    )
+
+    _write_metrics(experiment_dir / "gap.csv", rows)
+    station_labels = [str(value) for value in c_values]
+    node_labels = [str(value) for value in n_values]
+    for name, matrix, title in (
+        ("ILP", ilp_values, "ILP optimal score"),
+        ("MGPA", mgpa_values, "MGPA score"),
+        ("gap", gap_values, "GAP vs ILP"),
+    ):
+        minimum, maximum = _matrix_range(matrix)
+        heatmap(experiment_dir / f"{name}.svg", title, station_labels, node_labels, matrix, minimum, maximum)
+    return {"experiment_dir": experiment_dir, "cells": rows}

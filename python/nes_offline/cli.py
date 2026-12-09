@@ -9,6 +9,19 @@ from .config import load_templates
 from .experiments import run_baseline, run_gap, run_latency
 
 
+def _as_bool(value: str) -> bool:
+    lowered = value.lower()
+    if lowered in {"true", "1", "yes", "on"}:
+        return True
+    if lowered in {"false", "0", "no", "off"}:
+        return False
+    raise argparse.ArgumentTypeError(f"invalid boolean: {value}")
+
+
+def _bool_option(parser: argparse.ArgumentParser, name: str, dest: str) -> None:
+    parser.add_argument(name, dest=dest, nargs="?", const=True, default=False, type=_as_bool)
+
+
 def _common_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--run-name", default="run")
@@ -34,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     latency.add_argument("--latency.node-start", dest="latency_node_start", type=int, default=None)
     latency.add_argument("--latency.node-end", dest="latency_node_end", type=int, default=None)
     latency.add_argument("--latency.samples", dest="latency_samples", type=int, default=5)
-    latency.add_argument("--latency.debug", dest="latency_debug", action="store_true")
+    _bool_option(latency, "--latency.debug", "latency_debug")
 
     gap = subparsers.add_parser("gap", parents=[common])
     gap.add_argument("--gap.c-start", dest="gap_c_start", type=int, default=None)
@@ -42,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     gap.add_argument("--gap.node-start", dest="gap_node_start", type=int, default=None)
     gap.add_argument("--gap.node-end", dest="gap_node_end", type=int, default=None)
     gap.add_argument("--gap.samples", dest="gap_samples", type=int, default=5)
-    gap.add_argument("--gap.debug", dest="gap_debug", action="store_true")
+    _bool_option(gap, "--gap.debug", "gap_debug")
     return parser
 
 
