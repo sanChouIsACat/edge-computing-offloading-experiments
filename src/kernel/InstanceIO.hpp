@@ -27,6 +27,9 @@ struct KernelOutput
     Placement placement;
     PaymentLedger payments;
     double score{0.0};
+    double normalizedScore{0.0};
+    double costUpperBound{0.0};
+    double localityUpperBound{0.0};
     double averageHops{0.0};
     double timeMs{0.0};
     double paymentTotal{0.0};

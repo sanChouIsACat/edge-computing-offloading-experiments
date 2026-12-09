@@ -45,6 +45,9 @@ class KernelIntegrationTest(unittest.TestCase):
                 )
                 self.assertIsNotNone(result.score)
                 self.assertAlmostEqual(result.score, python_score, places=5)
+                self.assertIsNotNone(result.normalized_score)
+                self.assertGreaterEqual(result.normalized_score, 0.0)
+                self.assertLessEqual(result.normalized_score, 1.0)
 
 
 if __name__ == "__main__":

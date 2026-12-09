@@ -82,7 +82,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"baseline experiment written to {result['experiment_dir']}")
         for row in result["summary"]:
-            print(f"  stations={row['stations']} algorithm={row['algorithm']} status={row['status']} score={row['score']}")
+            print(
+                f"  stations={row['stations']} algorithm={row['algorithm']} status={row['status']} "
+                f"raw={row['raw_score']} normalized={row['normalized_score']}"
+            )
         return 0
 
     if args.command == "latency":

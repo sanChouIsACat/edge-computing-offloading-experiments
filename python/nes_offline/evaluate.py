@@ -50,6 +50,31 @@ def placement_score(
     return total
 
 
+def cost_upper_bound(graph: Graph, instance: TopologyInstance) -> float:
+    if not instance.topology.nodes:
+        return 0.0
+    maximum_cost = max(node.cost for node in instance.topology.nodes)
+    return sum(demand.compute for demand in graph.operators.values()) * maximum_cost
+
+
+def locality_upper_bound(graph: Graph) -> float:
+    return float(len(graph.edges))
+
+
+def normalized_placement_score(
+    instance: TopologyInstance, graph: Graph, placement: dict[int, int], beta: float, hop_decay: float
+) -> float:
+    maximum_cost = cost_upper_bound(graph, instance)
+    maximum_locality = locality_upper_bound(graph)
+    minimum = -(1.0 - beta) * maximum_cost
+    maximum = beta * maximum_locality
+    width = maximum - minimum
+    if width <= 0.0:
+        return 0.5
+    score = placement_score(instance, graph, placement, beta, hop_decay)
+    return max(0.0, min(1.0, (score - minimum) / width))
+
+
 def average_hops(instance: TopologyInstance, graph: Graph, placement: dict[int, int]) -> float:
     if not graph.edges:
         return 0.0

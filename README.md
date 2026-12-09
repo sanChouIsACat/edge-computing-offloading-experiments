@@ -78,7 +78,7 @@ src/
   algorithms/ilp/       eq:stream_target 的精确 MILP（HiGHS）
   algorithms/baselines/ RTR-W/MST-Greedy/SOO/NEMO-GEN/CESP
   kernel/               CSV 内核实例读写 + kernel CLI
-tests/                  C++ 单测（44 个）
+tests/                  C++ 单测（45 个）
 python/nes_offline/     Python 编排：config/topology/graph/instance/kernel/evaluate/plot/render/experiments/cli
 python/tests/           Python 单测（9 个）
 template/               topology（cloud_nodes/stations/cars_per_station/stations_per_edge）、specs、{baseline,latency,gap}_graph（仅 nodes/mode）
@@ -90,11 +90,31 @@ run_tests.py            Python 测试入口
 ## 测试
 
 ```bash
-./build/offline_tests      # C++ 44 passed
+./build/offline_tests      # C++ 45 passed
 python3 run_tests.py       # Python 9 passed
 ```
 
 C++ 覆盖 MGPA、ILP（与暴力枚举对照）、5 个 baseline 的合法性/确定性；Python 覆盖拓扑/执行图生成、W 评分、kernel 集成、baseline/latency/gap 编排。
+
+## 评分与展示
+
+原始分数仍按 `eq:stream_target`：
+
+```text
+W = beta * locality - (1-beta) * F_o * c_n
+```
+
+W 可能为负，因为成本项和局部性项量级不同。为了展示，另输出**归一化 W**（不改变排序）：
+
+```text
+C_max = Σ_o F_o(o) * max_n c_n        # 忽略容量/pin/可达性，全部放最贵节点
+L_max = |E|                            # 每个下游边最多贡献 1
+W_min = -(1-beta) * C_max
+W_max = beta * L_max
+normalized_score = (W - W_min) / (W_max - W_min)   # [0,1]
+```
+
+`C_max` 是成本上界，不是可行部署；`L_max` 是局部性上界。CSV 同时保留 `raw_score` 与 `normalized_score`；柱状图/热力图默认用 `normalized_score`。
 
 ## 文档
 

@@ -55,6 +55,40 @@ Score placementScore(const PlacementInput& input, const Placement& placement)
     return total;
 }
 
+double costUpperBound(const PlacementInput& input)
+{
+    Cost maximumCost = 0.0;
+    for (const auto& node : input.nodes.nodes())
+    {
+        maximumCost = std::max(maximumCost, node.cost);
+    }
+    double total = 0.0;
+    for (const auto id : input.operators.operators())
+    {
+        total += static_cast<double>(input.operators.demandOf(id).compute) * maximumCost;
+    }
+    return total;
+}
+
+double localityUpperBound(const PlacementInput& input)
+{
+    return static_cast<double>(input.operators.edges().size());
+}
+
+double normalizedPlacementScore(const PlacementInput& input, const Placement& placement)
+{
+    const auto maximumCost = costUpperBound(input);
+    const auto maximumLocality = localityUpperBound(input);
+    const auto minimum = -(1.0 - input.beta) * maximumCost;
+    const auto maximum = input.beta * maximumLocality;
+    const auto width = maximum - minimum;
+    if (width <= 0.0)
+    {
+        return 0.5;
+    }
+    return std::clamp((placementScore(input, placement) - minimum) / width, 0.0, 1.0);
+}
+
 double averageHopDistance(const PlacementInput& input, const Placement& placement)
 {
     if (input.operators.edges().empty())

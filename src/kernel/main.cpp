@@ -134,6 +134,8 @@ void printUsage(std::ostream& out)
 
 void finishPlacement(const PlacementInput& input, KernelOutput& output)
 {
+    output.costUpperBound = costUpperBound(input);
+    output.localityUpperBound = localityUpperBound(input);
     if (output.placement.size() == 0)
     {
         return;
@@ -146,6 +148,7 @@ void finishPlacement(const PlacementInput& input, KernelOutput& output)
     }
     output.hasPlacement = true;
     output.score = placementScore(input, output.placement);
+    output.normalizedScore = normalizedPlacementScore(input, output.placement);
     output.averageHops = averageHopDistance(input, output.placement);
     for (const auto& payment : output.payments.payments())
     {

@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .config import Templates
-from .evaluate import average_hops, check_placement, placement_score
+from .evaluate import average_hops, check_placement, normalized_placement_score, placement_score
 from .graph import generate_graph
 from .instance import write_instance
 from .kernel import run_kernel
@@ -104,7 +104,8 @@ def run_baseline(
                     {
                         "algorithm": algorithm,
                         "stations": stations,
-                        "score": "NA",
+                        "raw_score": "NA",
+                        "normalized_score": "NA",
                         "time_ms": "NA",
                         "status": f"NA: {exception}",
                     }
@@ -112,7 +113,8 @@ def run_baseline(
                 sample_metrics.append(
                     {
                         "algorithm": algorithm,
-                        "score": "NA",
+                        "raw_score": "NA",
+                        "normalized_score": "NA",
                         "time_ms": "NA",
                         "status": f"NA: {exception}",
                     }
@@ -120,20 +122,32 @@ def run_baseline(
                 entries.append((algorithm, None))
                 continue
 
-            score = result.score
+            raw_score = result.score
+            normalized = result.normalized_score
             status = result.status
             if status == "ok" and result.placement:
                 reason = check_placement(instance, graph, result.placement)
                 if reason is not None:
                     status = f"invalid: {reason}"
-                    score = None
+                    raw_score = None
+                    normalized = None
                 else:
-                    score = placement_score(instance, graph, result.placement, templates.placement.beta, templates.placement.hop_decay)
+                    raw_score = placement_score(
+                        instance, graph, result.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
+                    normalized = normalized_placement_score(
+                        instance, graph, result.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
                     hops = average_hops(instance, graph, result.placement)
-                    if result.score is not None and abs(result.score - score) > 1e-6 * max(1.0, abs(score)):
+                    if result.score is not None and abs(result.score - raw_score) > 1e-6 * max(1.0, abs(raw_score)):
                         raise RuntimeError(
-                            f"kernel/Python score mismatch for {algorithm} stations={stations}: "
-                            f"{result.score} vs {score}"
+                            f"kernel/Python raw score mismatch for {algorithm} stations={stations}: "
+                            f"{result.score} vs {raw_score}"
+                        )
+                    if result.normalized_score is not None and abs(result.normalized_score - normalized) > 1e-6:
+                        raise RuntimeError(
+                            f"kernel/Python normalized score mismatch for {algorithm} stations={stations}: "
+                            f"{result.normalized_score} vs {normalized}"
                         )
                     _write_text(
                         output_algo / "placement.txt",
@@ -145,7 +159,8 @@ def run_baseline(
                             {
                                 "algorithm": algorithm,
                                 "stations": stations,
-                                "score": score,
+                                "raw_score": raw_score,
+                                "normalized_score": normalized,
                                 "avg_hops": hops,
                                 "time_ms": result.time_ms,
                                 "status": status,
@@ -153,13 +168,15 @@ def run_baseline(
                         ],
                     )
             else:
-                score = None
+                raw_score = None
+                normalized = None
 
             summary.append(
                 {
                     "algorithm": algorithm,
                     "stations": stations,
-                    "score": "NA" if score is None else f"{score:.6f}",
+                    "raw_score": "NA" if raw_score is None else f"{raw_score:.6f}",
+                    "normalized_score": "NA" if normalized is None else f"{normalized:.6f}",
                     "time_ms": "NA" if result.time_ms is None else f"{result.time_ms:.6f}",
                     "status": status,
                 }
@@ -167,15 +184,16 @@ def run_baseline(
             sample_metrics.append(
                 {
                     "algorithm": algorithm,
-                    "score": "NA" if score is None else f"{score:.6f}",
+                    "raw_score": "NA" if raw_score is None else f"{raw_score:.6f}",
+                    "normalized_score": "NA" if normalized is None else f"{normalized:.6f}",
                     "time_ms": "NA" if result.time_ms is None else f"{result.time_ms:.6f}",
                     "status": status,
                 }
             )
-            entries.append((algorithm, score))
+            entries.append((algorithm, normalized))
 
         _write_metrics(sample_dir / "metrics.csv", sample_metrics)
-        bar_chart(experiment_dir / f"{stations}.svg", f"stations={stations}", entries)
+        bar_chart(experiment_dir / f"{stations}.svg", f"stations={stations} normalized W", entries)
     return {
         "experiment_dir": experiment_dir,
         "stations": c_values,
@@ -268,6 +286,7 @@ def run_latency(
                     output_algo = base / algorithm
                     times: list[float] = []
                     score: float | None = None
+                    normalized: float | None = None
                     status = "ok"
                     for _ in range(templates.graph.repeats):
                         try:
@@ -280,6 +299,7 @@ def run_latency(
                             break
                         times.append(result.time_ms)
                         score = result.score
+                        normalized = result.normalized_score
                         if debug and result.placement:
                             _write_text(output_algo / "placement.txt", render_placement(instance, graph, result.placement))
                     time_ms = statistics.median(times) if status == "ok" and len(times) == templates.graph.repeats else None
@@ -291,7 +311,8 @@ def run_latency(
                             "stations": stations,
                             "nodes": nodes,
                             "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
-                            "score": "NA" if score is None or time_ms is None else f"{score:.6f}",
+                            "raw_score": "NA" if score is None or time_ms is None else f"{score:.6f}",
+                            "normalized_score": "NA" if normalized is None or time_ms is None else f"{normalized:.6f}",
                             "status": status,
                         }
                     )
@@ -364,6 +385,8 @@ def run_gap(
                         "nodes": nodes,
                         "ilp_score": "NA",
                         "mgpa_score": "NA",
+                        "ilp_raw_score": "NA",
+                        "mgpa_raw_score": "NA",
                         "gap": "NA",
                         "ilp_ms": "NA",
                         "mgpa_ms": "NA",
@@ -377,6 +400,7 @@ def run_gap(
                             "stations": stations,
                             "nodes": nodes,
                             "score": "NA",
+                            "raw_score": "NA",
                             "time_ms": "NA",
                             "gap": "NA",
                             "status": f"NA: {failures[nodes]}",
@@ -420,6 +444,8 @@ def run_gap(
                             "nodes": nodes,
                             "ilp_score": "NA",
                             "mgpa_score": "NA",
+                            "ilp_raw_score": "NA",
+                            "mgpa_raw_score": "NA",
                             "gap": "NA",
                             "ilp_ms": "NA",
                             "mgpa_ms": "NA",
@@ -433,6 +459,7 @@ def run_gap(
                                 "stations": stations,
                                 "nodes": nodes,
                                 "score": "NA",
+                                "raw_score": "NA",
                                 "time_ms": "NA",
                                 "gap": "NA",
                                 "status": f"NA: {exception}",
@@ -447,10 +474,16 @@ def run_gap(
                     status = f"NA: ilp {ilp.status}"
 
                 if status == "ok":
-                    mgpa_score = placement_score(
+                    mgpa_raw = placement_score(
                         instance, graph, mgpa.placement, templates.placement.beta, templates.placement.hop_decay
                     )
-                    ilp_score = placement_score(
+                    ilp_raw = placement_score(
+                        instance, graph, ilp.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
+                    mgpa_score = normalized_placement_score(
+                        instance, graph, mgpa.placement, templates.placement.beta, templates.placement.hop_decay
+                    )
+                    ilp_score = normalized_placement_score(
                         instance, graph, ilp.placement, templates.placement.beta, templates.placement.hop_decay
                     )
                     gap = (ilp_score - mgpa_score) / abs(ilp_score) if abs(ilp_score) > 1e-9 else ilp_score - mgpa_score
@@ -466,6 +499,8 @@ def run_gap(
                             "nodes": nodes,
                             "ilp_score": f"{ilp_score:.6f}",
                             "mgpa_score": f"{mgpa_score:.6f}",
+                            "ilp_raw_score": f"{ilp_raw:.6f}",
+                            "mgpa_raw_score": f"{mgpa_raw:.6f}",
                             "gap": f"{gap:.6f}",
                             "ilp_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
                             "mgpa_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
@@ -478,6 +513,7 @@ def run_gap(
                             "stations": stations,
                             "nodes": nodes,
                             "score": f"{ilp_score:.6f}",
+                            "raw_score": f"{ilp_raw:.6f}",
                             "time_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
                             "gap": f"{gap:.6f}",
                             "status": status,
@@ -489,6 +525,7 @@ def run_gap(
                             "stations": stations,
                             "nodes": nodes,
                             "score": f"{mgpa_score:.6f}",
+                            "raw_score": f"{mgpa_raw:.6f}",
                             "time_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
                             "gap": f"{gap:.6f}",
                             "status": status,
@@ -501,6 +538,8 @@ def run_gap(
                             "nodes": nodes,
                             "ilp_score": "NA",
                             "mgpa_score": "NA",
+                            "ilp_raw_score": "NA",
+                            "mgpa_raw_score": "NA",
                             "gap": "NA",
                             "ilp_ms": "NA",
                             "mgpa_ms": "NA",
@@ -514,6 +553,7 @@ def run_gap(
                                 "stations": stations,
                                 "nodes": nodes,
                                 "score": "NA",
+                                "raw_score": "NA",
                                 "time_ms": "NA",
                                 "gap": "NA",
                                 "status": status,
@@ -524,9 +564,9 @@ def run_gap(
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
     for name, matrix, title in (
-        ("ILP", ilp_values, "ILP optimal score"),
-        ("MGPA", mgpa_values, "MGPA score"),
-        ("gap", gap_values, "GAP vs ILP"),
+        ("ILP", ilp_values, "ILP normalized W"),
+        ("MGPA", mgpa_values, "MGPA normalized W"),
+        ("gap", gap_values, "GAP of normalized W"),
     ):
         minimum, maximum = _matrix_range(matrix)
         heatmap(experiment_dir / f"{name}.svg", title, station_labels, node_labels, matrix, minimum, maximum)

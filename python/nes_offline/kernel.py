@@ -20,6 +20,9 @@ class KernelResult:
     algorithm: str
     status: str
     score: float | None
+    normalized_score: float | None
+    cost_max: float | None
+    locality_max: float | None
     average_hops: float | None
     time_ms: float | None
     payment_total: float | None
@@ -100,6 +103,9 @@ def run_kernel(
         algorithm=metrics.get("algorithm", algorithm),
         status=metrics.get("status", "unknown"),
         score=_parse_optional_float(metrics.get("score")),
+        normalized_score=_parse_optional_float(metrics.get("normalized_score")),
+        cost_max=_parse_optional_float(metrics.get("cost_max")),
+        locality_max=_parse_optional_float(metrics.get("locality_max")),
         average_hops=_parse_optional_float(metrics.get("avg_hops")),
         time_ms=_parse_optional_float(metrics.get("time_ms")),
         payment_total=_parse_optional_float(metrics.get("payment_total")),

@@ -19,6 +19,18 @@ namespace offline
 /// std::out_of_range if an operator is unplaced.
 [[nodiscard]] Score placementScore(const PlacementInput& input, const Placement& placement);
 
+/// Sum of F_o(o) * max_n c_n over all operators. This ignores capacity, pins and reachability: it is the
+/// cost upper bound used to normalize W, not a feasible placement.
+[[nodiscard]] double costUpperBound(const PlacementInput& input);
+
+/// |E|: each downstream edge contributes at most 1 to the locality sum, so this is the locality upper bound.
+[[nodiscard]] double localityUpperBound(const PlacementInput& input);
+
+/// Affine normalization of W into [0,1]:
+///   W_min = -(1-beta) * costUpperBound, W_max = beta * localityUpperBound.
+/// The ranking is identical to W; 0/1 are theoretical bounds, not necessarily attainable placements.
+[[nodiscard]] double normalizedPlacementScore(const PlacementInput& input, const Placement& placement);
+
 /// Mean hop count over every edge, using the shortest directed distance. Throws std::invalid_argument when the
 /// placement makes an edge unreachable.
 [[nodiscard]] double averageHopDistance(const PlacementInput& input, const Placement& placement);

@@ -141,3 +141,23 @@ TEST_CASE(AverageHopDistanceThrowsWhenAnEdgeIsUnreachable)
     placement.assign(3, stableC);
     CHECK_THROWS_AS(averageHopDistance(input, placement), std::invalid_argument);
 }
+
+TEST_CASE(NormalizedScoreUsesNaturalBounds)
+{
+    Topology topology;
+    topology.addNode(test_helpers::stableNode(stableA, 0.1));
+    topology.addNode(test_helpers::stableNode(stableC, 1.0));
+    test_helpers::link(topology, stableA, stableC);
+
+    const auto input = test_helpers::makeInput(test_helpers::chain(stableA, stableC), std::move(topology));
+    Placement placement;
+    placement.assign(1, stableA);
+    placement.assign(2, stableC);
+    placement.assign(3, stableC);
+
+    CHECK_NEAR(costUpperBound(input), 3.0, 1e-9);
+    CHECK_NEAR(localityUpperBound(input), 2.0, 1e-9);
+    const auto normalized = normalizedPlacementScore(input, placement);
+    CHECK_TRUE(normalized >= 0.0);
+    CHECK_TRUE(normalized <= 1.0);
+}

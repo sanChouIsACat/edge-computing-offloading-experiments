@@ -360,14 +360,27 @@ void writeKernelOutput(const std::filesystem::path& directory, const KernelOutpu
         metricRows.push_back({"score", number.str()});
         number.str("");
         number.clear();
+        number << std::setprecision(12) << output.normalizedScore;
+        metricRows.push_back({"normalized_score", number.str()});
+        number.str("");
+        number.clear();
         number << std::setprecision(12) << output.averageHops;
         metricRows.push_back({"avg_hops", number.str()});
     }
     else
     {
         metricRows.push_back({"score", "NA"});
+        metricRows.push_back({"normalized_score", "NA"});
         metricRows.push_back({"avg_hops", "NA"});
     }
+    number.str("");
+    number.clear();
+    number << std::setprecision(12) << output.costUpperBound;
+    metricRows.push_back({"cost_max", number.str()});
+    number.str("");
+    number.clear();
+    number << std::setprecision(12) << output.localityUpperBound;
+    metricRows.push_back({"locality_max", number.str()});
     number.str("");
     number.clear();
     number << std::setprecision(12) << output.timeMs;
