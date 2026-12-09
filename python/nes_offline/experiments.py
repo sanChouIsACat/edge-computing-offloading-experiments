@@ -477,6 +477,13 @@ def run_latency(
     return {"experiment_dir": experiment_dir, "cells": rows}
 
 
+def _is_timeout(outcome, result) -> bool:
+    """True when the algorithm hit a wall-clock/solver time limit rather than finding no solution."""
+    if outcome is not None and outcome.error is not None and "timed out" in outcome.error:
+        return True
+    return result is not None and result.status in {"time_limit", "incomplete_solution"}
+
+
 def run_gap(
     templates: Templates,
     run_name: str,
@@ -491,6 +498,7 @@ def run_gap(
     ilp_time_limit_s: float | None = None,
     accept_approximate: bool = True,
     mgpa_timeout: float = 10.0,
+    flat_output: bool = False,
 ) -> dict:
     if templates.graph.repeats != 1:
         raise NotImplementedError("GAP requires graph.repeats = 1")
@@ -503,17 +511,29 @@ def run_gap(
         raise ValueError("MGPA timeout must be positive")
     c_values = sample_values(c_start, c_end, samples)
     n_values = sample_values(node_start, node_end, samples)
-    experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["gap"]
+    experiment_dir = (
+        output_dir / EXPERIMENT_DIR_NAMES["gap"]
+        if flat_output
+        else output_dir / run_name / EXPERIMENT_DIR_NAMES["gap"]
+    )
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
     ilp_values = [[None for _ in c_values] for _ in n_values]
     mgpa_values = [[None for _ in c_values] for _ in n_values]
     gap_values = [[None for _ in c_values] for _ in n_values]
+    ilp_states = [["NA" for _ in c_values] for _ in n_values]
+    mgpa_states = [["NA" for _ in c_values] for _ in n_values]
+    gap_states = [["NA" for _ in c_values] for _ in n_values]
     rows: list[dict] = []
     csv_rows: list[dict] = []
 
-    def append_na(stations: int, nodes: int, status: str) -> None:
+    def append_na(stations: int, nodes: int, status: str, state: str = "NA") -> None:
+        column_index = c_values.index(stations)
+        row_index = n_values.index(nodes)
+        ilp_states[row_index][column_index] = state
+        mgpa_states[row_index][column_index] = state
+        gap_states[row_index][column_index] = state
         rows.append(
             {
                 "stations": stations,
@@ -527,6 +547,7 @@ def run_gap(
                 "mgpa_ms": "NA",
                 "status": status,
                 "ilp_status": "NA",
+                "mgpa_status": "NA",
             }
         )
         for algorithm in ("ILP", "MGPA"):
@@ -539,8 +560,10 @@ def run_gap(
                     "raw_score": "NA",
                     "time_ms": "NA",
                     "gap": "NA",
-                    "status": status,
+                    "status": state,
+                    "gap_status": state,
                     "ilp_status": "NA",
+                    "mgpa_status": "NA",
                 }
             )
 
@@ -635,6 +658,16 @@ def run_gap(
             )
             ilp_ok = ilp_optimal or ilp_approximate
             mgpa_ok = mgpa is not None and mgpa.status == "ok" and bool(mgpa.placement)
+            ilp_state = (
+                "ok"
+                if ilp_optimal
+                else "approx"
+                if ilp_approximate
+                else "TO"
+                if _is_timeout(ilp_outcome, ilp)
+                else "NA"
+            )
+            mgpa_state = "ok" if mgpa_ok else "TO" if _is_timeout(mgpa_outcome, mgpa) else "NA"
             if not ilp_ok and not mgpa_ok:
                 status = "NA: "
                 if ilp_outcome is not None and ilp_outcome.error:
@@ -645,8 +678,9 @@ def run_gap(
                     status += f"MGPA {mgpa_outcome.error}"
                 elif mgpa is not None:
                     status += f"MGPA {mgpa.status}"
-                append_na(stations, nodes, status.rstrip("; "))
-                print(f"[gap] C={stations} N={nodes}: {status}", flush=True)
+                cell_state = "TO" if "TO" in (ilp_state, mgpa_state) else "NA"
+                append_na(stations, nodes, status.rstrip("; "), cell_state)
+                print(f"[gap] C={stations} N={nodes}: {cell_state} {status}", flush=True)
                 continue
 
             ilp_raw = (
@@ -684,11 +718,16 @@ def run_gap(
                     _write_text(plan["base"] / "MGPA" / "placement.txt", render_placement(plan["instance"], plan["graph"], mgpa.placement))
 
             if gap is None:
-                status = "partial"
+                cell_state = "TO" if "TO" in (ilp_state, mgpa_state) else "NA"
             elif ilp_approximate:
-                status = "approx"
+                cell_state = "approx"
             else:
-                status = "ok"
+                cell_state = "ok"
+            ilp_states[row][column] = ilp_state
+            mgpa_states[row][column] = mgpa_state
+            gap_states[row][column] = cell_state
+            ilp_raw_status = ilp.status if ilp is not None else ilp_state
+            mgpa_raw_status = mgpa.status if mgpa is not None else mgpa_state
             rows.append(
                 {
                     "stations": stations,
@@ -700,13 +739,14 @@ def run_gap(
                     "gap": "NA" if gap is None else f"{gap:.6f}",
                     "ilp_ms": "NA" if not ilp_ok or ilp.time_ms is None else f"{ilp.time_ms:.6f}",
                     "mgpa_ms": "NA" if not mgpa_ok or mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
-                    "status": status,
-                    "ilp_status": "NA" if ilp is None else ilp.status,
+                    "status": cell_state,
+                    "ilp_status": ilp_raw_status,
+                    "mgpa_status": mgpa_raw_status,
                 }
             )
-            for algorithm, score, raw, time_ms in (
-                ("ILP", ilp_score, ilp_raw, ilp.time_ms if ilp_ok else None),
-                ("MGPA", mgpa_score, mgpa_raw, mgpa.time_ms if mgpa_ok else None),
+            for algorithm, algorithm_state, score, raw, time_ms in (
+                ("ILP", ilp_state, ilp_score, ilp_raw, ilp.time_ms if ilp_ok else None),
+                ("MGPA", mgpa_state, mgpa_score, mgpa_raw, mgpa.time_ms if mgpa_ok else None),
             ):
                 csv_rows.append(
                     {
@@ -717,12 +757,14 @@ def run_gap(
                         "raw_score": "NA" if raw is None else f"{raw:.6f}",
                         "time_ms": "NA" if time_ms is None else f"{time_ms:.6f}",
                         "gap": "NA" if gap is None else f"{gap:.6f}",
-                        "status": status,
-                        "ilp_status": "NA" if ilp is None else ilp.status,
+                        "status": algorithm_state,
+                        "gap_status": cell_state,
+                        "ilp_status": ilp_raw_status,
+                        "mgpa_status": mgpa_raw_status,
                     }
                 )
             print(
-                f"[gap] C={stations} N={nodes}: status={status} "
+                f"[gap] C={stations} N={nodes}: status={cell_state} ILP_state={ilp_state} MGPA_state={mgpa_state} "
                 f"ILP={'-' if ilp_score is None else f'{ilp_score:.4f}'} "
                 f"MGPA={'-' if mgpa_score is None else f'{mgpa_score:.4f}'} "
                 f"gap={'-' if gap is None else f'{gap:.4f}'}",
@@ -732,12 +774,15 @@ def run_gap(
     _write_metrics(experiment_dir / "gap.csv", csv_rows)
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
-    for name, matrix, title, colorbar_label in (
-        ("ILP", ilp_values, "ILP normalized W", "normalized W (dimensionless, 0-1)"),
-        ("MGPA", mgpa_values, "MGPA normalized W", "normalized W (dimensionless, 0-1)"),
-        ("gap", gap_values, "GAP of normalized W", "relative gap (dimensionless)"),
+    for name, matrix, states, title, colorbar_label in (
+        ("ILP", ilp_values, ilp_states, "ILP normalized W", "normalized W (dimensionless, 0-1)"),
+        ("MGPA", mgpa_values, mgpa_states, "MGPA normalized W", "normalized W (dimensionless, 0-1)"),
+        ("gap", gap_values, gap_states, "GAP of normalized W", "relative gap (dimensionless)"),
     ):
         minimum, maximum = _matrix_range(matrix)
+        missing_labels = [
+            ["TO" if state == "TO" else "NA" for state in state_row] for state_row in states
+        ]
         heatmap(
             experiment_dir / f"{name}.svg",
             title,
@@ -749,5 +794,6 @@ def run_gap(
             x_label="charging stations C",
             y_label="graph nodes N",
             colorbar_label=colorbar_label,
+            missing_labels=missing_labels,
         )
     return {"experiment_dir": experiment_dir, "cells": rows}

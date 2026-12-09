@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 
 
 def _ensure_parent(path: Path) -> None:
@@ -70,6 +71,7 @@ def heatmap(
     x_label: str = "charging stations C",
     y_label: str = "graph nodes N",
     colorbar_label: str = "value",
+    missing_labels: list[list[str]] | None = None,
 ) -> None:
     _ensure_parent(path)
     if maximum <= minimum:
@@ -95,7 +97,21 @@ def heatmap(
     for row in range(len(y_labels)):
         for column in range(len(x_labels)):
             if np.isnan(array[row, column]):
-                axis.text(column, row, "NA", ha="center", va="center", fontsize=8)
+                label = "NA"
+                if missing_labels is not None:
+                    label = missing_labels[row][column]
+                if label == "TO":
+                    axis.add_patch(
+                        Rectangle(
+                            (column - 0.5, row - 0.5),
+                            1.0,
+                            1.0,
+                            facecolor="#e8a33d",
+                            edgecolor="none",
+                            zorder=2,
+                        )
+                    )
+                axis.text(column, row, label, ha="center", va="center", fontsize=8, zorder=3)
     figure.colorbar(image, ax=axis, label=colorbar_label)
     figure.tight_layout()
     figure.savefig(path, format="svg")

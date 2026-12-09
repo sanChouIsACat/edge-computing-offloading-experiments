@@ -51,17 +51,17 @@ python3 run.py latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
 python3 run.py gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
   --gap.node-start 4 --gap.node-end 16 --gap.samples 5 --gap.debug false
 
-# 可选：覆盖 ILP 时间上限、调整 MGPA 超时
+# 可选：覆盖 ILP 时间上限、调整 MGPA 超时、直接输出到 output/最优GAP
 python3 run.py gap --run-name demo-300 --gap.c-start 2 --gap.c-end 8 \
   --gap.node-start 4 --gap.node-end 16 --gap.samples 5 \
-  --gap.ilp-time-limit 300 --gap.mgpa-timeout 30
+  --gap.ilp-time-limit 1800 --gap.mgpa-timeout 1800 --gap.flat-output true
 ```
 
 GAP 默认接受 ILP 返回的合法完整解（包括 `time_limit` 时找到的可行解），**不要求证明最优**；
 如需严格最优，传 `--gap.accept-approximate false`。
-CSV 的 `status` 为 `ok`（ILP 证明最优）、`approx`（ILP 未证明最优但给出了合法解）、
-`partial`（仅 MGPA 有解）或 NA；`ilp_status` 记录 ILP 原始状态（如 `optimal`、`time_limit`）。
-`approx` 的 gap 是“MGPA 相对 ILP 可行解”的差，可能为负。
+CSV 中每个算法行的 `status` 为 `ok` / `approx`（ILP 未证明最优但有合法解）/ **`TO`（超时）** / `NA`（未找到/不可行）；
+`gap_status` 是整格的 gap 状态；`ilp_status`、`mgpa_status` 记录原始状态。
+`approx` 的 gap 是“MGPA 相对 ILP 可行解”的差，可能为负。热力图中 `TO` 用橙色、`NA` 用灰色。
 
 全局参数：`--run-name`（默认 `run`）、`--template-dir`（默认 `template`）、`--output-dir`（默认 `output`）、`--kernel`（默认 `build/kernel`，也可用 `NES_KERNEL` 环境变量）。
 
