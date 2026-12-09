@@ -25,6 +25,9 @@ from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
 
 DEFAULT_BASELINE_ALGORITHMS = ["MGPA", "RTR-W", "MST-Greedy", "SOO", "NEMO-GEN", "CESP"]
+# CESP is intentionally not in the gate: it is an expensive fallback. MGPA is skipped only when all of
+# these cheaper baselines fail to produce a legal placement.
+MGPA_GATING_ALGORITHMS = {"RTR-W", "MST-Greedy", "SOO", "NEMO-GEN"}
 KERNEL_TIMEOUT_S = 60.0
 GAP_KERNEL_TIMEOUT_S = 120.0
 
@@ -253,6 +256,7 @@ def run_latency(
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
     non_mgpa = [algorithm for algorithm in algorithms if algorithm != "MGPA"]
+    gating = [algorithm for algorithm in non_mgpa if algorithm in MGPA_GATING_ALGORITHMS]
     run_order = non_mgpa + (["MGPA"] if "MGPA" in algorithms else [])
     matrices: dict[str, list[list[float | None]]] = {
         algorithm: [[None for _ in c_values] for _ in n_values] for algorithm in algorithms
@@ -314,9 +318,9 @@ def run_latency(
                 instance_dir = base / "instance"
                 write_instance(instance_dir, instance, graph, templates.placement)
                 cell_metrics: list[str] = []
-                any_non_mgpa_ok = False
+                any_gating_ok = False
                 for algorithm in run_order:
-                    if algorithm == "MGPA" and non_mgpa and not any_non_mgpa_ok:
+                    if algorithm == "MGPA" and gating and not any_gating_ok:
                         rows.append(
                             {
                                 "algorithm": algorithm,
@@ -325,7 +329,7 @@ def run_latency(
                                 "time_ms": "NA",
                                 "raw_score": "NA",
                                 "normalized_score": "NA",
-                                "status": "NA: skipped (all other baselines failed)",
+                                "status": "NA: skipped (RTR-W/MST-Greedy/SOO/NEMO-GEN failed)",
                             }
                         )
                         cell_metrics.append("MGPA=NA(skipped)")
@@ -355,8 +359,8 @@ def run_latency(
                     time_ms = statistics.median(times) if status == "ok" and len(times) == templates.graph.repeats else None
                     if time_ms is not None:
                         matrices[algorithm][row][column] = time_ms
-                    if algorithm != "MGPA" and status == "ok" and time_ms is not None:
-                        any_non_mgpa_ok = True
+                    if algorithm in MGPA_GATING_ALGORITHMS and status == "ok" and time_ms is not None:
+                        any_gating_ok = True
                     rows.append(
                         {
                             "algorithm": algorithm,
