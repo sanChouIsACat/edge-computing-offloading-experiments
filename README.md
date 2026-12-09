@@ -2,7 +2,7 @@
 
 边缘流处理算子放置的**离线**实验工程：用 C++ 实现 MGPA、baseline 与 ILP，在合成拓扑/执行图上评价 `paper.tex` 的 `eq:stream_target`，输出柱状图、热力图与 CSV。
 
-当前状态：**MGPA 核心与单测已完成**；拓扑/执行图生成、实验编排、baseline、ILP 与 SVG 输出尚未实现。设计口径见 [document/设计决策.md](document/设计决策.md)。
+当前状态：**MGPA 核心、拓扑/执行图生成器、评测与文本可视化已完成**（53 个单测）；实验编排、baseline、ILP 与 CSV/SVG 输出尚未实现。设计口径见 [document/设计决策.md](document/设计决策.md)。
 
 ## 构建与测试
 
@@ -32,17 +32,19 @@ cmake --build build-asan -j
 ```
 CMakeLists.txt
 src/
-  core/                 基础类型、物理拓扑、执行图、放置/支付/输入
+  core/                 基础类型、规格模板、物理拓扑、执行图、放置/支付/输入、评测
+  generators/           拓扑生成、执行图生成、stable-only 可行性判定
   algorithms/mgpa/      MGPA（Alg.1 baseline + Alg.2 增量放置 + 关键值支付）
-tests/                  单测（32 个，移植自 NES 的 MGPAPlacementTest 并补充逐算子需求用例）
+  io/                   拓扑/执行图/放置的文本可视化
+tests/                  单测（53 个：移植自 NES 的 MGPA 用例 + 生成器/评测用例）
 document/               设计决策等中文文档
 ```
 
-后续会加入 `src/generators/`、`src/experiments/`、`src/io/`、`src/cli/`、`template/`、`output/`，并按 `离线实验详细安排.md` 实现三个实验。
+后续会加入 `src/experiments/`、`src/cli/`、YAML/CSV/SVG 与 `template/`、`output/`，并按 `离线实验详细安排.md` 实现三个实验。
 
 ## 当前已确认的关键口径
 
-- 物理拓扑按文档字面实现为**无向全连接**：云内全连接、云-边完全二部、边-站（每边 E 站）、站内 charger+D 车全连接、边层不互联；无向边存双向弧。
+- 物理拓扑按文档字面实现为**无向全连接**：云内全连接、云-边完全二部、边-站（每边 E 站，默认 edge↔charger 网关）、站内 charger+D 车全连接、边层不互联；无向边存双向弧。`edgeConnectsStationCars=true` 可让 edge 直连站内每个 car。
 - 逐算子 `F_o/M_o`，从 `specs.yaml` 的模板采样；真正的 2D 背包与内存约束。
 - 评价用 `eq:stream_target`，临时节点的 `c_n` 取真实 α；支付/单价单独记录。
 - baseline 与 ILP 把临时节点当作自有节点处理（后续实现）。
