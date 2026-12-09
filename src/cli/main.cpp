@@ -9,6 +9,7 @@
 
 #include "experiments/BaselineExperiment.hpp"
 #include "experiments/LatencyExperiment.hpp"
+#include "experiments/GapExperiment.hpp"
 #include "io/ConfigLoader.hpp"
 
 using namespace offline;
@@ -118,10 +119,13 @@ void printUsage(std::ostream& out)
         << "                       [--latency.c-start N] [--latency.c-end N]\n"
         << "                       [--latency.node-start N] [--latency.node-end N]\n"
         << "                       [--latency.samples N] [--latency.debug true|false]\n"
+        << "  offline_exp gap      --run-name NAME [--template-dir DIR] [--output-dir DIR]\n"
+        << "                       [--gap.c-start N] [--gap.c-end N] [--gap.node-start N] [--gap.node-end N]\n"
+        << "                       [--gap.samples N] [--gap.debug true|false]\n"
         << "\n"
         << "defaults: --run-name run, --template-dir template, --output-dir output.\n"
         << "Templates: <template-dir>/topology.yaml, <template-dir>/specs.yaml and\n"
-        << "           <template-dir>/baseline_graph.yaml or <template-dir>/latency_graph.yaml.\n";
+        << "           <template-dir>/baseline_graph.yaml, latency_graph.yaml or gap_graph.yaml.\n";
 }
 
 void checkKnownOptions(const Options& options)
@@ -139,6 +143,12 @@ void checkKnownOptions(const Options& options)
         "latency.node-end",
         "latency.samples",
         "latency.debug",
+        "gap.c-start",
+        "gap.c-end",
+        "gap.node-start",
+        "gap.node-end",
+        "gap.samples",
+        "gap.debug",
     };
     for (const auto& [key, value] : options.values)
     {
@@ -162,9 +172,9 @@ int main(int argc, char** argv)
             printUsage(std::cout);
             return options.command.empty() ? 1 : 0;
         }
-        if (options.command != "baseline" && options.command != "latency")
+        if (options.command != "baseline" && options.command != "latency" && options.command != "gap")
         {
-            throw std::invalid_argument("unknown experiment '" + options.command + "' (expected baseline or latency)");
+            throw std::invalid_argument("unknown experiment '" + options.command + "' (expected baseline, latency or gap)");
         }
         checkKnownOptions(options);
 
@@ -198,6 +208,61 @@ int main(int argc, char** argv)
                 std::cout << "  stations=" << sample.stations << " status=" << sample.status
                           << " score=" << (sample.ok ? std::to_string(sample.score) : "NA") << '\n';
             }
+            return 0;
+        }
+
+        if (options.command == "gap")
+        {
+            const auto gapGraphPath = templateDir / "gap_graph.yaml";
+            const auto gapRoot = YamlNode::parseFile(gapGraphPath);
+            auto templates = loadTemplates(templateDir / "topology.yaml", templateDir / "specs.yaml", gapGraphPath);
+
+            IlpOptions ilpOptions;
+            if (gapRoot.contains("ilp_time_limit_s"))
+            {
+                ilpOptions.timeLimitSeconds = gapRoot.at("ilp_time_limit_s").as<double>();
+            }
+            if (gapRoot.contains("ilp_mip_gap"))
+            {
+                ilpOptions.mipGap = gapRoot.at("ilp_mip_gap").as<double>();
+            }
+            if (gapRoot.contains("ilp_verbose"))
+            {
+                ilpOptions.verbose = gapRoot.at("ilp_verbose").as<bool>();
+            }
+
+            const auto stationsStart = getU32(options, "gap.c-start", templates.topology.stations);
+            const auto stationsEnd = getU32(options, "gap.c-end", stationsStart);
+            const auto nodeStart = getU32(options, "gap.node-start", templates.graph.nodes);
+            const auto nodeEnd = getU32(options, "gap.node-end", nodeStart);
+            const auto samples = getU32(options, "gap.samples", 5);
+            const auto debug = getBool(options, "gap.debug", false);
+
+            GapExperimentConfig config{
+                .topology = templates.topology,
+                .specs = templates.specs,
+                .graph = templates.graph,
+                .placement = templates.placement,
+                .ilp = ilpOptions,
+                .stationsStart = stationsStart,
+                .stationsEnd = stationsEnd,
+                .nodeStart = nodeStart,
+                .nodeEnd = nodeEnd,
+                .samples = samples,
+                .debug = debug,
+                .runName = runName};
+
+            const auto result = runGapExperiment(config, outputDir / runName);
+            std::cout << "gap experiment written to " << result.experimentDir.string() << '\n';
+            std::size_t okCount = 0;
+            for (const auto& cell : result.cells)
+            {
+                if (cell.ok)
+                {
+                    ++okCount;
+                }
+            }
+            std::cout << "  cells=" << result.cells.size() << " ok=" << okCount << '\n';
             return 0;
         }
 
