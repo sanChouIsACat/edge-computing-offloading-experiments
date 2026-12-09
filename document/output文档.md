@@ -102,23 +102,44 @@ output/<run>/latency/
 - 同一 N 的图结构固定；若在最小 C 就不可行，该 N 的所有 C 单元都是 NA；
 - `debug=true` 时每个单元写实例；`false` 时只写热力图和 CSV。
 
-## 3. GAP（待实现）
-
-计划：
+## 3. GAP
 
 ```
 output/<run>/gap/
-├── ILP.svg / MGPA.svg / gap.svg   # ILP、MGPA、相对 gap 三张热力图
-├── gap.csv                        # stations, nodes, ilp_score, mgpa_score, gap, ilp_ms, mgpa_ms, status
-└── stations_<C>_nodes_<N>/        # debug 时
+├── ILP.svg                       # ILP 最优分数热力图
+├── MGPA.svg                      # MGPA 分数热力图
+├── gap.svg                       # (ILP - MGPA) / |ILP| 热力图
+├── gap.csv                       # 详细数据
+└── stations_<C>_nodes_<N>/        # 仅 --gap.debug true
+    ├── topology.txt
+    ├── graph.txt
+    ├── ilp/placement.txt
+    ├── mgpa/placement.txt
+    └── metrics.csv
 ```
 
-约定：
+### `gap.csv`
 
-- ILP 把临时节点当作自有节点（真实 α，无支付）；
-- `gap = (ILP − MGPA) / |ILP|`；`|ILP| < 1e-9` 时用绝对差；
-- ILP 超时/未证明最优记 `NA`，热力图灰色；
-- 规模上限 `|O| ≤ 25`、`|N| ≤ 80`。
+| 列 | 含义 |
+|---|---|
+| `stations` | C（x 轴） |
+| `nodes` | 执行图算子总数（y 轴，含 source/sink） |
+| `ilp_score` | ILP 最优放置的 `eq:stream_target` 分数 |
+| `mgpa_score` | MGPA 放置的分数 |
+| `gap` | `(ILP − MGPA) / |ILP|`；`|ILP| < 1e-9` 时为绝对差 |
+| `ilp_ms` | ILP 建模 + HiGHS 求解的墙钟时间 |
+| `mgpa_ms` | MGPA 墙钟时间 |
+| `status` | `ok` / `NA: ...`（ILP 超时/未证明最优、MGPA 失败、图不可行） |
+
+### 三张热力图
+
+- 横轴 C，纵轴执行图节点数；
+- `ILP.svg`、`MGPA.svg`、`gap.svg` 各自按自己的 min/max 归一化（与 latency 的“多算法共享色标”不同，GAP 是三个不同指标）；
+- 灰色 `NA`；底部色标给出该图的 min/max。
+
+### debug
+
+`stations_<C>_nodes_<N>/` 下是拓扑、该 C 下重绑 pin 的执行图、ILP/MGPA 放置与 `metrics.csv`（两行，algorithm=ILP/MGPA）。
 
 ## 4. 状态与失败
 

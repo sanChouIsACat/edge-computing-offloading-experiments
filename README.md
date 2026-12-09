@@ -2,9 +2,11 @@
 
 边缘流处理算子放置的**离线**实验工程：用 C++ 实现 MGPA、baseline 与 ILP，在合成拓扑/执行图上评价 `paper.tex` 的 `eq:stream_target`，输出柱状图、热力图与 CSV。
 
-当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比与放置耗时实验已完成**（60 个单测）；GAP/ILP 与 baseline 算法尚未实现。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)。
+当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比、放置耗时与最优 GAP 三个实验已完成**（64 个单测）；三个外部 baseline 算法尚未确定，待后续接入。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)。
 
 ## 快速开始
+
+首次配置会通过 CMake FetchContent 拉取并编译 HiGHS（ILP/GAP 使用），需要网络；之后增量构建很快。
 
 ```bash
 cmake -S . -B build -G Ninja
@@ -17,6 +19,10 @@ cmake --build build -j
 # 放置阶段耗时热力图
 ./build/offline_exp latency --run-name demo --latency.c-start 2 --latency.c-end 8 \
   --latency.node-start 4 --latency.node-end 16 --latency.samples 5
+
+# 最优 GAP（ILP vs MGPA，三张热力图）
+./build/offline_exp gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
+  --gap.node-start 4 --gap.node-end 16 --gap.samples 5
 ```
 
 输出在 `output/<run-name>/`，结构见 [output 文档](document/output文档.md)。
@@ -44,15 +50,16 @@ src/
   core/                 类型、规格、拓扑、执行图、放置/支付/输入、评测
   generators/           拓扑/执行图生成、可行性
   algorithms/mgpa/      MGPA
-  experiments/          baseline、latency（GAP 待实现）
-  io/                   YAML、配置加载、文本/CSV/SVG/热力图
+  algorithms/ilp/       eq:stream_target 的精确 MILP（HiGHS）
+  experiments/          baseline、latency、gap
+  io/                   YAML、配置加载、文本/CSV/SVG/柱状图/热力图
   cli/                  offline_exp
-tests/                  单测（60 个）
-template/               topology/specs/baseline_graph/latency_graph
+tests/                  单测（64 个）
+template/               topology/specs/{baseline,latency,gap}_graph
 document/               设计决策、启动、源码讲解、output
 ```
 
-后续：GAP/ILP、baseline 算法、文档补充。
+后续：接入三个外部 baseline 算法（用户确定选型后）。
 
 ## 当前已确认的关键口径
 
