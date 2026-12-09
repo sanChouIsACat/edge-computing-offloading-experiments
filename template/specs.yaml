@@ -1,5 +1,8 @@
-# 设备规格与放置参数。设备数值复用 ../nes-exps/experiment/specs.yaml；
+# 设备规格与放置参数。节点规格数值复用 ../nes-exps/experiment/specs.yaml；
 # 带宽字段保留但当前离线模型不用（W 用跳数局部性）。
+# operator_specs 是逐算子需求扩展；placement 是 W/支付参数。
+capacity_memory_fraction: 0.5
+operator_demand: {compute: 1, memory_bytes: 0}
 cloud_spec: {id: cloud, cpu: 16, memory_gb: 32, up_mbps: 10000, down_mbps: 10000}
 edge_spec: {id: edge, cpu: 8, memory_gb: 16, up_mbps: 1000, down_mbps: 1000}
 

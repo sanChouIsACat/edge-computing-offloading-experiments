@@ -20,6 +20,13 @@ from .topology import generate_topology
 
 DEFAULT_BASELINE_ALGORITHMS = ["mgpa", "b1", "b2", "b3", "b4", "b5"]
 
+# CLI 用简称；output 的实验目录用文档里的实验全名。
+EXPERIMENT_DIR_NAMES = {
+    "baseline": "baseline对比",
+    "latency": "放置阶段耗时",
+    "gap": "最优GAP",
+}
+
 
 def sample_values(start: int, end: int, count: int) -> list[int]:
     if start > end:
@@ -70,7 +77,7 @@ def run_baseline(
     if c_start < templates.graph.sources:
         raise ValueError("c_start must be at least graph.sources")
 
-    experiment_dir = output_dir / run_name / "baseline"
+    experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["baseline"]
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     first_topology = generate_topology(replace(templates.topology, stations=c_start), templates.specs)
@@ -81,12 +88,12 @@ def run_baseline(
     c_values = list(range(c_start, c_end + 1, c_step))
     for stations in c_values:
         instance = generate_topology(replace(templates.topology, stations=stations), templates.specs)
-        sample_dir = experiment_dir / f"stations_{stations}"
+        sample_dir = experiment_dir / str(stations)
         instance_dir = sample_dir / "instance"
         write_instance(instance_dir, instance, graph, templates.placement)
         _write_text(sample_dir / "topology.txt", render_topology(instance))
-        _write_text(sample_dir / "graph.txt", render_graph(graph))
 
+        sample_metrics: list[dict] = []
         entries: list[tuple[str, float | None]] = []
         for algorithm in algorithms:
             output_algo = sample_dir / algorithm
@@ -97,6 +104,14 @@ def run_baseline(
                     {
                         "algorithm": algorithm,
                         "stations": stations,
+                        "score": "NA",
+                        "time_ms": "NA",
+                        "status": f"NA: {exception}",
+                    }
+                )
+                sample_metrics.append(
+                    {
+                        "algorithm": algorithm,
                         "score": "NA",
                         "time_ms": "NA",
                         "status": f"NA: {exception}",
@@ -149,11 +164,18 @@ def run_baseline(
                     "status": status,
                 }
             )
+            sample_metrics.append(
+                {
+                    "algorithm": algorithm,
+                    "score": "NA" if score is None else f"{score:.6f}",
+                    "time_ms": "NA" if result.time_ms is None else f"{result.time_ms:.6f}",
+                    "status": status,
+                }
+            )
             entries.append((algorithm, score))
 
+        _write_metrics(sample_dir / "metrics.csv", sample_metrics)
         bar_chart(experiment_dir / f"{stations}.svg", f"stations={stations}", entries)
-
-    _write_metrics(experiment_dir / "scores.csv", summary)
     return {
         "experiment_dir": experiment_dir,
         "stations": c_values,
@@ -191,7 +213,7 @@ def run_latency(
         raise ValueError("graph.repeats must be positive")
     c_values = sample_values(c_start, c_end, samples)
     n_values = sample_values(node_start, node_end, samples)
-    experiment_dir = output_dir / run_name / "latency"
+    experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["latency"]
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
@@ -231,7 +253,7 @@ def run_latency(
                 continue
 
             if debug:
-                base = experiment_dir / f"stations_{stations}_nodes_{nodes}"
+                base = experiment_dir / f"{stations}_{nodes}"
                 base.mkdir(parents=True, exist_ok=True)
                 _write_experiment_text(base, instance, graph)
                 context = nullcontext(base)
@@ -309,7 +331,7 @@ def run_gap(
         raise NotImplementedError("GAP requires graph.repeats = 1")
     c_values = sample_values(c_start, c_end, samples)
     n_values = sample_values(node_start, node_end, samples)
-    experiment_dir = output_dir / run_name / "gap"
+    experiment_dir = output_dir / run_name / EXPERIMENT_DIR_NAMES["gap"]
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
     topologies = {c: generate_topology(replace(templates.topology, stations=c), templates.specs) for c in c_values}
@@ -330,6 +352,7 @@ def run_gap(
     mgpa_values = [[None for _ in c_values] for _ in n_values]
     gap_values = [[None for _ in c_values] for _ in n_values]
     rows: list[dict] = []
+    csv_rows: list[dict] = []
     for column, stations in enumerate(c_values):
         instance = topologies[stations]
         for row, nodes in enumerate(n_values):
@@ -347,10 +370,22 @@ def run_gap(
                         "status": f"NA: {failures[nodes]}",
                     }
                 )
+                for csv_algorithm in ("ILP", "MGPA"):
+                    csv_rows.append(
+                        {
+                            "algorithm": csv_algorithm,
+                            "stations": stations,
+                            "nodes": nodes,
+                            "score": "NA",
+                            "time_ms": "NA",
+                            "gap": "NA",
+                            "status": f"NA: {failures[nodes]}",
+                        }
+                    )
                 continue
 
             if debug:
-                base = experiment_dir / f"stations_{stations}_nodes_{nodes}"
+                base = experiment_dir / f"{stations}_{nodes}"
                 base.mkdir(parents=True, exist_ok=True)
                 _write_experiment_text(base, instance, graph)
                 context = nullcontext(base)
@@ -391,6 +426,18 @@ def run_gap(
                             "status": f"NA: {exception}",
                         }
                     )
+                    for csv_algorithm in ("ILP", "MGPA"):
+                        csv_rows.append(
+                            {
+                                "algorithm": csv_algorithm,
+                                "stations": stations,
+                                "nodes": nodes,
+                                "score": "NA",
+                                "time_ms": "NA",
+                                "gap": "NA",
+                                "status": f"NA: {exception}",
+                            }
+                        )
                     continue
 
                 status = "ok"
@@ -425,6 +472,28 @@ def run_gap(
                             "status": status,
                         }
                     )
+                    csv_rows.append(
+                        {
+                            "algorithm": "ILP",
+                            "stations": stations,
+                            "nodes": nodes,
+                            "score": f"{ilp_score:.6f}",
+                            "time_ms": "NA" if ilp.time_ms is None else f"{ilp.time_ms:.6f}",
+                            "gap": f"{gap:.6f}",
+                            "status": status,
+                        }
+                    )
+                    csv_rows.append(
+                        {
+                            "algorithm": "MGPA",
+                            "stations": stations,
+                            "nodes": nodes,
+                            "score": f"{mgpa_score:.6f}",
+                            "time_ms": "NA" if mgpa.time_ms is None else f"{mgpa.time_ms:.6f}",
+                            "gap": f"{gap:.6f}",
+                            "status": status,
+                        }
+                    )
                 else:
                     rows.append(
                         {
@@ -438,8 +507,20 @@ def run_gap(
                             "status": status,
                         }
                     )
+                    for csv_algorithm in ("ILP", "MGPA"):
+                        csv_rows.append(
+                            {
+                                "algorithm": csv_algorithm,
+                                "stations": stations,
+                                "nodes": nodes,
+                                "score": "NA",
+                                "time_ms": "NA",
+                                "gap": "NA",
+                                "status": status,
+                            }
+                        )
 
-    _write_metrics(experiment_dir / "gap.csv", rows)
+    _write_metrics(experiment_dir / "gap.csv", csv_rows)
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
     for name, matrix, title in (

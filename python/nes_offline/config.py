@@ -131,17 +131,30 @@ def load_spec_sheet(root: dict) -> SpecSheet:
             raise ValueError(f"operator spec {spec_id} has no memory_gb")
         specs.operator_specs.append(OperatorSpecTemplate(spec_id, Demand(compute, memory)))
     if not specs.operator_specs:
-        raise ValueError("specs.yaml has no operator_specs")
+        # Fallback to the original specs.yaml single operator_demand entry.
+        entry = root.get("operator_demand", {})
+        compute = int(entry.get("compute", entry.get("cpu", 1)))
+        memory_bytes = int(entry.get("memory_bytes", entry.get("memory", 0)))
+        memory = (memory_bytes + (1 << 30) - 1) // (1 << 30) if memory_bytes > 0 else 0
+        specs.operator_specs.append(OperatorSpecTemplate("operator", Demand(compute, memory)))
     return specs
+
+
+def _topology_value(root: dict, primary: str, fallback: str) -> int:
+    if primary in root:
+        return int(root[primary])
+    if fallback in root:
+        return int(root[fallback])
+    raise ValueError(f"topology.yaml is missing {primary} (or legacy {fallback})")
 
 
 def load_topology_config(root: dict) -> TopologyConfig:
     return TopologyConfig(
-        cloud_nodes=int(root["cloud_nodes"]),
-        stations=int(root["stations"]),
-        cars_per_station=int(root["cars_per_station"]),
-        stations_per_edge=int(root["stations_per_edge"]),
-        sink_cloud=int(root["sink_cloud"]),
+        cloud_nodes=_topology_value(root, "A", "cloud_nodes"),
+        stations=_topology_value(root, "C", "stations"),
+        cars_per_station=_topology_value(root, "D", "cars_per_station"),
+        stations_per_edge=_topology_value(root, "E", "stations_per_edge"),
+        sink_cloud=int(root.get("sink_cloud", 1)),
         seed=int(root.get("seed", 1)),
         edge_connects_station_cars=bool(root.get("edge_connects_station_cars", False)),
     )
@@ -151,8 +164,9 @@ def load_graph_config(root: dict) -> GraphConfig:
     return GraphConfig(
         nodes=int(root["nodes"]),
         mode=str(root["mode"]).lower(),
+        # The experiment YAML only carries nodes/mode; the rest are kernel-side defaults.
         sources=int(root.get("sources", 1)),
-        sink_cloud=int(root.get("sink_cloud", 1)),
+        sink_cloud=int(root.get("sink_cloud", 0)),
         seed=int(root.get("seed", 1)),
         max_fanout=int(root.get("max_fanout", 2)),
         require_feasible=bool(root.get("require_feasible", True)),
@@ -185,6 +199,8 @@ def load_templates(topology_path: Path, specs_path: Path, graph_path: Path) -> T
     topology = load_topology_config(topology_root)
     specs = load_spec_sheet(specs_root)
     graph = load_graph_config(graph_root)
+    if "sink_cloud" not in graph_root:
+        graph.sink_cloud = topology.sink_cloud
     placement = load_placement_config(specs_root)
     if topology.sink_cloud != graph.sink_cloud:
         raise ValueError("topology.sink_cloud and graph.sink_cloud must match")

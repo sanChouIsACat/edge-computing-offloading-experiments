@@ -30,14 +30,13 @@
 ## 1. baseline
 
 ```
-output/<run>/baseline/
+output/<run>/baseline对比/
 ├── graph.txt                     # 执行图实例（逻辑 pin 在最小 C 的 NodeId）
-├── scores.csv                    # 汇总
 ├── <C>.svg                       # 每个 C 一张柱状图（mgpa+b1..b5）
-└── stations_<C>/
+└── <C>/                          # 采样实例参数就是 C
     ├── topology.txt
-    ├── graph.txt
     ├── instance/                 # 内核实例 CSV
+    ├── metrics.csv               # 该采样点每个算法的评价值
     ├── mgpa/ b1/ b2/ b3/ b4/ b5/
     │   ├── placement.csv / placement.txt
     │   ├── payments.csv
@@ -45,27 +44,26 @@ output/<run>/baseline/
     │   └── python_metrics.csv
 ```
 
-### `scores.csv`
+### `<C>/metrics.csv`
 
 | 列 | 含义 |
 |---|---|
 | `algorithm` | mgpa/b1..b5 |
-| `stations` | C |
-| `score` | 该 C 的 W 总分（失败为 NA） |
+| `score` | 该算法在该 C 的 W（失败为 NA） |
 | `time_ms` | 内核算法墙钟时间 |
 | `status` | ok / NA: ... |
 
 ### 柱状图
 
-横轴算法，纵轴 W；含 0 基线；NA 灰柱；标题 `stations=<C>`。
+横轴算法，纵轴 W；含 0 基线；NA 灰柱；标题 `stations=<C>`；文件名为 `<C>.svg`。
 
 ## 2. latency
 
 ```
-output/<run>/latency/
+output/<run>/放置阶段耗时/
 ├── mgpa.svg b1.svg ... b5.svg    # 每个算法一张热力图，共享色标
 ├── times.csv
-└── stations_<C>_nodes_<N>/        # 仅 --latency.debug true
+└── <C>_<N>/                       # 仅 --latency.debug true
     ├── topology.txt
     ├── graph.txt
     ├── instance/
@@ -93,12 +91,12 @@ output/<run>/latency/
 ## 3. gap
 
 ```
-output/<run>/gap/
+output/<run>/最优GAP/
 ├── ILP.svg                       # ILP 最优分数
 ├── MGPA.svg                      # MGPA 分数
 ├── gap.svg                       # (ILP-MGPA)/|ILP|
 ├── gap.csv
-└── stations_<C>_nodes_<N>/        # 仅 --gap.debug true
+└── <C>_<N>/                       # 仅 --gap.debug true
     ├── topology.txt
     ├── graph.txt
     ├── instance/
@@ -108,15 +106,16 @@ output/<run>/gap/
 
 ### `gap.csv`
 
+长表，每个单元两行（ILP、MGPA）：
+
 | 列 | 含义 |
 |---|---|
+| `algorithm` | ILP / MGPA |
 | `stations` | C（x） |
 | `nodes` | 执行图节点数（y） |
-| `ilp_score` | ILP 的 W |
-| `mgpa_score` | MGPA 的 W |
-| `gap` | `(ILP−MGPA)/|ILP|`；`|ILP|<1e-9` 时用绝对差 |
-| `ilp_ms` | ILP 建模+HiGHS |
-| `mgpa_ms` | MGPA |
+| `score` | 该算法的 W |
+| `time_ms` | 该算法耗时 |
+| `gap` | `(ILP−MGPA)/|ILP|`；`|ILP|<1e-9` 时用绝对差；两行相同 |
 | `status` | ok / NA: ... |
 
 ### 三张热力图

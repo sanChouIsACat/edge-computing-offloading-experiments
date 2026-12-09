@@ -34,7 +34,7 @@
 - 任意 DAG；`sources` 默认 1，source i pin 到 `charger_i`，sink pin 到 `cloud_sinkCloud`。
 - 逐算子只有 `(F_o, M_o)`；**没有**流速率、选择性、压缩率、路由概率、算子语义（source/transform/aggregate/DAF）。
 - 单副本：一个算子只放一个节点；**没有**副本/并行度/连续负载份额。
-- `nodes` 含 source 与 sink；图在 C 扫描时结构固定（`repinGraph` 只改 pin 的 NodeId）。
+- `nodes` 含 source 与 sink；图在 C 扫描时结构固定（Python 写实例时只把逻辑 pin 映射到当前 layout 的 NodeId）。
 
 ### 1.3 目标与约束
 

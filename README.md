@@ -16,7 +16,7 @@ C++ kernel (MGPA / ILP / B1..B5)
    ▼
 Python: W 评分、CSV、SVG 柱状图/热力图
    ▼
-output/<run>/<baseline|latency|gap>/...
+output/<run>/{baseline对比,放置阶段耗时,最优GAP}/...
 ```
 
 **内核输入与 MGPA 完全一致**：拓扑（节点 F/M/α/kind/name、链路）、执行图（逐算子 F/M、边、pin）、β/γ/支付网格。baseline 缺失的参数（带宽、速率、选择性、DAF、层标签等）在 C++ 内核中**按固定默认值硬编码**；多余的列/字段被内核忽略。
@@ -81,7 +81,7 @@ src/
 tests/                  C++ 单测（44 个）
 python/nes_offline/     Python 编排：config/topology/graph/instance/kernel/evaluate/plot/render/experiments/cli
 python/tests/           Python 单测（8 个）
-template/               topology/specs/{baseline,latency,gap}_graph
+template/               topology（A/C/D/E）、specs、{baseline,latency,gap}_graph（仅 nodes/mode）
 document/               设计决策、启动、源码讲解、output、baseline 对齐
 run.py                  Python 入口
 run_tests.py            Python 测试入口
@@ -103,6 +103,7 @@ C++ 覆盖 MGPA、ILP（与暴力枚举对照）、5 个 baseline 的合法性/�
 - [源码讲解](document/源码讲解.md)
 - [output 文档](document/output文档.md)
 - [五篇 baseline 模型对齐](document/baseline模型对齐.md)
+- [与离线实验详细安排的偏离项审计](document/偏离项审计.md)
 
 ## 说明
 
