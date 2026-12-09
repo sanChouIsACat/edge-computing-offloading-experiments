@@ -18,8 +18,8 @@ def _as_bool(value: str) -> bool:
     raise argparse.ArgumentTypeError(f"invalid boolean: {value}")
 
 
-def _bool_option(parser: argparse.ArgumentParser, name: str, dest: str) -> None:
-    parser.add_argument(name, dest=dest, nargs="?", const=True, default=False, type=_as_bool)
+def _bool_option(parser: argparse.ArgumentParser, name: str, dest: str, default: bool = False) -> None:
+    parser.add_argument(name, dest=dest, nargs="?", const=True, default=default, type=_as_bool)
 
 
 def _common_parser() -> argparse.ArgumentParser:
@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     _bool_option(gap, "--gap.debug", "gap_debug")
     gap.add_argument("--gap.ilp-time-limit", dest="gap_ilp_time_limit", type=float, default=None)
     gap.add_argument("--gap.mgpa-timeout", dest="gap_mgpa_timeout", type=float, default=10.0)
-    _bool_option(gap, "--gap.accept-approximate", "gap_accept_approximate")
+    _bool_option(gap, "--gap.accept-approximate", "gap_accept_approximate", default=True)
     return parser
 
 

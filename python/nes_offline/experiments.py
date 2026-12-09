@@ -489,7 +489,7 @@ def run_gap(
     output_dir: Path,
     kernel_bin: Path | None = None,
     ilp_time_limit_s: float | None = None,
-    accept_approximate: bool = False,
+    accept_approximate: bool = True,
     mgpa_timeout: float = 10.0,
 ) -> dict:
     if templates.graph.repeats != 1:
@@ -544,7 +544,7 @@ def run_gap(
                 }
             )
 
-    ilp_timeout = max(10.0, effective_ilp_time_limit_s + 10.0)
+    ilp_timeout = max(30.0, effective_ilp_time_limit_s + 60.0)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         plans: list[dict] = []
