@@ -1,0 +1,8 @@
+/build/
+/output/
+/paper.tex
+/离线实验详细安排.md
+*.log
+compile_commands.json
+.cache/
+/build-*/
