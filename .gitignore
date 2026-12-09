@@ -7,3 +7,6 @@ compile_commands.json
 .cache/
 /build-*/
 /baselines
+__pycache__/
+*.pyc
+.pytest_cache/
