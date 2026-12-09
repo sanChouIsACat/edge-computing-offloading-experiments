@@ -32,6 +32,9 @@ struct GraphConfig
     /// When true, retry with a new demand sample until `stableFirstFitFeasible` succeeds.
     bool requireFeasible{true};
     std::uint32_t maxAttempts{64};
+    /// Experiment-level: how many independent graph samples to average per topology sample. The generator
+    /// itself ignores this field.
+    std::uint32_t repeats{1};
 };
 
 struct GraphInstance

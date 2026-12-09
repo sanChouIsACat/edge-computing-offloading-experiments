@@ -1,0 +1,10 @@
+# 放置阶段耗时实验的执行图模板。nodes 会被 heatmap 的 node 采样覆盖；
+# repeats 是每个 (C, N) 单元的计时次数（取中位数）。
+seed: 7
+nodes: 12
+mode: layered
+sources: 1
+sink_cloud: 1
+max_fanout: 2
+require_feasible: true
+repeats: 1

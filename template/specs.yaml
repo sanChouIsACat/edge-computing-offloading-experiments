@@ -1,0 +1,32 @@
+# 设备规格与放置参数。设备数值复用 ../nes-exps/experiment/specs.yaml；
+# 带宽字段保留但当前离线模型不用（W 用跳数局部性）。
+cloud_spec: {id: cloud, cpu: 16, memory_gb: 32, up_mbps: 10000, down_mbps: 10000}
+edge_spec: {id: edge, cpu: 8, memory_gb: 16, up_mbps: 1000, down_mbps: 1000}
+
+charger_specs:
+  - {id: e1, cpu: 4, memory_gb: 8, up_mbps: 100, down_mbps: 200}
+  - {id: e2, cpu: 2, memory_gb: 4, up_mbps: 50, down_mbps: 100}
+
+car_specs:
+  - {id: f1, cpu: 2, memory_gb: 4, up_mbps: 20, down_mbps: 50}
+  - {id: f2, cpu: 1, memory_gb: 2, up_mbps: 10, down_mbps: 20}
+
+alpha:
+  cloud: 1.0
+  edge: 1.0
+  charger: 1.0
+  car: 0.1
+
+# 逐算子需求模板（compute = F_o 核数，memory_gb = M_o GiB）。
+operator_specs:
+  - {id: o1, compute: 1, memory_gb: 1}
+  - {id: o2, compute: 1, memory_gb: 2}
+  - {id: o3, compute: 2, memory_gb: 1}
+  - {id: o4, compute: 2, memory_gb: 2}
+
+# W 与关键值支付参数。
+placement:
+  beta: 0.5
+  hop_decay: 0.5
+  alpha_bar: 1.0
+  bid_step: 0.1

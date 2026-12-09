@@ -1,0 +1,10 @@
+# baseline 对比使用的执行图模板。结构在 C 扫描过程中保持不变，
+# 只通过 repinGraph 重绑 source/sink 的 NodeId。
+seed: 1
+nodes: 12                       # 含 source 与 sink 的算子总数
+mode: layered                   # chain | star | bus | layered
+sources: 1
+sink_cloud: 1
+max_fanout: 2
+require_feasible: true
+repeats: 1                      # 每个采样点的放置次数；>1 时取平均

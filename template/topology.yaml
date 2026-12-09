@@ -1,0 +1,10 @@
+# 离线实验的物理拓扑模板。
+# A、C、D、E 对应文档中的四个参数；B = ceil(C / E) 由生成器计算。
+# baseline 实验的 C 由命令行区间覆盖，这里的 stations 只作为其它实验的默认值。
+seed: 1
+cloud_nodes: 2                  # A：数据中心计算节点数
+stations: 4                     # C：充电站数
+cars_per_station: 2             # D：每站临时接入节点数
+stations_per_edge: 2            # E：每个边缘服务器连接的站数
+sink_cloud: 1                   # sink 所在的 cloud 编号（1-based）
+edge_connects_station_cars: false  # true 时 edge 直连站内每个 car（默认只连 charger 网关）
