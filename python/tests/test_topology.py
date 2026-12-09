@@ -23,8 +23,8 @@ class TopologyTest(unittest.TestCase):
         config.cars_per_station = 2
         config.stations_per_edge = 2
         instance = generate_topology(config, self.templates.specs)
-        self.assertEqual(len(instance.topology.nodes), 16)
-        self.assertEqual(len(instance.topology.links), 42)
+        self.assertEqual(len(instance.topology.nodes), 19)
+        self.assertEqual(len(instance.topology.links), 72)
         self.assertEqual(instance.layout.edge_count, 2)
         self.assertEqual(instance.topology.hop_distance(instance.layout.edge_id(1), instance.layout.edge_id(2)), 2)
         self.assertEqual(instance.topology.hop_distance(instance.layout.charger_id(1), instance.layout.car_id(1, 1)), 1)

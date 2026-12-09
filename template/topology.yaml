@@ -1,6 +1,6 @@
 # 物理拓扑参数。edge_count = ceil(stations / stations_per_edge) 由生成器计算。
 # 其余固定项（seed=1、sink_cloud=1、edge 只连 charger）使用代码默认值。
-cloud_nodes: 2              # 数据中心计算节点数
-stations: 4                 # 充电站个数
-cars_per_station: 2         # 每充电站临时接入节点数
+cloud_nodes: 5              # 数据中心计算节点数
+stations: 4                 # 充电站个数（实验时由 C 区间覆盖）
+cars_per_station: 4         # 每充电站临时接入节点数
 stations_per_edge: 2        # 每个边缘服务器连接的充电站数
