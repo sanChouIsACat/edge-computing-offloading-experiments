@@ -29,6 +29,8 @@ DEFAULT_BASELINE_ALGORITHMS = ["MGPA", "RTR-W", "MST-Greedy", "SOO", "NEMO-GEN",
 # these cheaper baselines fail to produce a legal placement.
 MGPA_GATING_ALGORITHMS = {"RTR-W", "MST-Greedy", "SOO", "NEMO-GEN"}
 KERNEL_TIMEOUT_S = 60.0
+LATENCY_MGPA_TIMEOUT_S = 10.0
+LATENCY_CESP_TIMEOUT_S = 45.0
 GAP_KERNEL_TIMEOUT_S = 120.0
 
 # CLI 用简称；output 的实验目录用文档里的实验全名。
@@ -342,8 +344,9 @@ def run_latency(
                     status = "ok"
                     for _ in range(templates.graph.repeats):
                         try:
+                            timeout = LATENCY_CESP_TIMEOUT_S if algorithm == "CESP" else LATENCY_MGPA_TIMEOUT_S
                             result = run_kernel(
-                                instance_dir, output_algo, algorithm, kernel_bin=kernel_bin, timeout=KERNEL_TIMEOUT_S
+                                instance_dir, output_algo, algorithm, kernel_bin=kernel_bin, timeout=timeout
                             )
                         except Exception as exception:  # noqa: BLE001 - kernel failures are NA
                             status = f"NA: {exception}"
