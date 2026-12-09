@@ -38,7 +38,12 @@ Score operatorScore(
         locality += localityWeight(input.nodes, node, target, input.hopDecay) / static_cast<double>(count + 1);
     }
     const auto demand = input.operators.demandOf(id);
-    return input.beta * locality - (1.0 - input.beta) * static_cast<double>(demand.compute) * nodeCost;
+    const auto localityTerm =
+        input.localityBound > 0.0 ? input.beta * locality / input.localityBound : 0.0;
+    const auto costTerm = input.costBound > 0.0
+        ? (1.0 - input.beta) * static_cast<double>(demand.compute) * nodeCost / input.costBound
+        : 0.0;
+    return localityTerm - costTerm;
 }
 
 Score placementScore(const PlacementInput& input, const Placement& placement)
@@ -57,36 +62,18 @@ Score placementScore(const PlacementInput& input, const Placement& placement)
 
 double costUpperBound(const PlacementInput& input)
 {
-    Cost maximumCost = 0.0;
-    for (const auto& node : input.nodes.nodes())
-    {
-        maximumCost = std::max(maximumCost, node.cost);
-    }
-    double total = 0.0;
-    for (const auto id : input.operators.operators())
-    {
-        total += static_cast<double>(input.operators.demandOf(id).compute) * maximumCost;
-    }
-    return total;
+    return input.costBound;
 }
 
 double localityUpperBound(const PlacementInput& input)
 {
-    return static_cast<double>(input.operators.edges().size());
+    return input.localityBound;
 }
 
 double normalizedPlacementScore(const PlacementInput& input, const Placement& placement)
 {
-    const auto maximumCost = costUpperBound(input);
-    const auto maximumLocality = localityUpperBound(input);
-    const auto minimum = -(1.0 - input.beta) * maximumCost;
-    const auto maximum = input.beta * maximumLocality;
-    const auto width = maximum - minimum;
-    if (width <= 0.0)
-    {
-        return 0.5;
-    }
-    return std::clamp((placementScore(input, placement) - minimum) / width, 0.0, 1.0);
+    // W is normalized to [-(1-beta), beta], so the affine normalization is W + (1-beta).
+    return std::clamp(placementScore(input, placement) + (1.0 - input.beta), 0.0, 1.0);
 }
 
 double averageHopDistance(const PlacementInput& input, const Placement& placement)

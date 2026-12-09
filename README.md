@@ -1,6 +1,6 @@
 # nes-exps-offline
 
-边缘流处理算子放置的**离线**实验工程：**C++ 只实现内核/算法，Python 负责数据生成、编排、评分和输出**。C++ 内核包含 MGPA、精确 ILP 与 5 个适配后的 baseline；Python 负责拓扑/执行图生成、实例写出、调用 kernel、计算 `eq:stream_target`、画柱状图/热力图、写 CSV。
+边缘流处理算子放置的**离线**实验工程：**C++ 只实现内核/算法，Python 负责数据生成、编排、评分和输出**。C++ 内核包含 MGPA、精确 ILP 与 5 个适配后的 baseline；Python 负责拓扑/执行图生成、实例写出、调用 kernel、计算归一化 W（基于 `eq:stream_target`）、画柱状图/热力图、写 CSV。
 
 ## 架构
 
@@ -59,7 +59,7 @@ python3 run.py gap --run-name demo --gap.c-start 2 --gap.c-end 8 \
 | 算法 | 来源 | 缺失参数的处理（硬编码） |
 |---|---|---|
 | MGPA | 本文 | 正常机制；支付/报价完整 |
-| ILP | `eq:stream_target` | 精确 MILP；临时节点按自有节点、真实 α |
+| ILP | 归一化 W | 精确 MILP；临时节点按自有节点、真实 α |
 | RTR-W | Veith'18 | hop latency=1，无带宽/速率；逆拓扑 RTR + 静态响应时间代理 |
 | MST-Greedy | Lambert'20 | 链路带宽=1、边权=1、单副本；槽位由 F/M 推导；GreedySlots/Distance |
 | SOO | SOO'21 | 节点名前缀映射 Cloud/Fog/Car；rate/selectivity=1、B=1；每源流边割 + 副本折叠 |
@@ -75,7 +75,7 @@ CMakeLists.txt
 src/
   core/                 类型、拓扑、执行图、放置/支付/输入、W 评测、合法性
   algorithms/mgpa/      MGPA
-  algorithms/ilp/       eq:stream_target 的精确 MILP（HiGHS）
+  algorithms/ilp/       归一化 W 的精确 MILP（HiGHS）
   algorithms/baselines/ RTR-W/MST-Greedy/SOO/NEMO-GEN/CESP
   kernel/               CSV 内核实例读写 + kernel CLI
 tests/                  C++ 单测（45 个）
@@ -98,23 +98,24 @@ C++ 覆盖 MGPA、ILP（与暴力枚举对照）、5 个 baseline 的合法性/�
 
 ## 评分与展示
 
-原始分数仍按 `eq:stream_target`：
+本工程把 `eq:stream_target` 的两项都按自然上界归一化，使 β 成为真正的权重：
 
 ```text
-W = beta * locality - (1-beta) * F_o * c_n
+L = Σ_o locality(o)                    # 局部性和
+C = Σ_o F_o(o) * c_n                   # 部署成本和
+L_max = |E|                             # 每个下游边最多贡献 1
+C_max = Σ_o F_o(o) * max_n c_n          # 忽略容量/pin/可达性，全部放最贵节点
+W = beta * L/L_max - (1-beta) * C/C_max
 ```
 
-W 可能为负，因为成本项和局部性项量级不同。为了展示，另输出**归一化 W**（不改变排序）：
+W 仍在 `[-(1-beta), beta]` 内，可能为负；归一化 W（展示用）为：
 
 ```text
-C_max = Σ_o F_o(o) * max_n c_n        # 忽略容量/pin/可达性，全部放最贵节点
-L_max = |E|                            # 每个下游边最多贡献 1
-W_min = -(1-beta) * C_max
-W_max = beta * L_max
-normalized_score = (W - W_min) / (W_max - W_min)   # [0,1]
+normalized_score = W + (1-beta)
+                 = beta * L/L_max + (1-beta) * (1 - C/C_max)   # [0,1]
 ```
 
-`C_max` 是成本上界，不是可行部署；`L_max` 是局部性上界。CSV 同时保留 `raw_score` 与 `normalized_score`；柱状图/热力图默认用 `normalized_score`。
+`C_max` 是成本上界，不是可行部署；`L_max` 是局部性上界。CSV 同时保留 `raw_score`（W）与 `normalized_score`；柱状图/热力图默认用 `normalized_score`。论文中的原始 `eq:stream_target` 若未除以 `L_max/C_max`，需要同步更新。
 
 ## 文档
 

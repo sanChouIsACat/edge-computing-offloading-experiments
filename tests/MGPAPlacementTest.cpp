@@ -559,7 +559,7 @@ TEST_CASE(RepeatedRunsAndInsertionOrderDoNotChangeResult)
     CHECK_EQ(first.at(projectionId), reversedPlacement.at(projectionId));
 }
 
-/// One claimed operator: X = 1, alphaHat = 0.1, gamma = 0.5. Bids 0.2 .. 0.7 keep it, 0.8 .. 1.0 do not.
+/// One claimed operator: X = 1, alphaHat = 0.1, gamma = 0.5. The critical value follows the normalized W.
 TEST_CASE(PaymentForOneClaimedOperator)
 {
     const auto result = placeMGPA(makeInput(chain(stableA, stableC), threeNodeTopology()));
@@ -568,8 +568,8 @@ TEST_CASE(PaymentForOneClaimedOperator)
     const auto& payment = result.payments.payments().front();
     CHECK_EQ(payment.worker, temporaryB);
     CHECK_EQ(payment.allocatedCompute, 1U);
-    CHECK_NEAR(payment.total, 0.7, 1e-9);
-    CHECK_NEAR(payment.unit, 0.7, 1e-9);
+    CHECK_NEAR(payment.total, 0.6, 1e-9);
+    CHECK_NEAR(payment.unit, 0.6, 1e-9);
 }
 
 /// If the temporary node claims nothing, its payment is zero and the ledger still records it.

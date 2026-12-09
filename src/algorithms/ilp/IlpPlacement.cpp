@@ -99,7 +99,10 @@ IlpResult solveIlp(const PlacementInput& input, const IlpOptions& options)
         const auto demand = input.operators.demandOf(operators[o]);
         for (std::size_t n = 0; n < nodeCount; ++n)
         {
-            const auto cost = -(1.0 - input.beta) * static_cast<double>(demand.compute) * input.nodes.node(nodes[n]).cost;
+            const auto cost = input.costBound > 0.0
+                ? -(1.0 - input.beta) * static_cast<double>(demand.compute) * input.nodes.node(nodes[n]).cost
+                    / input.costBound
+                : 0.0;
             x[o][n] = addColumn(cost, 0.0, 1.0, true);
         }
     }
@@ -128,7 +131,9 @@ IlpResult solveIlp(const PlacementInput& input, const IlpOptions& options)
             }
             for (std::size_t k = 1; k < kCount[o]; ++k)
             {
-                const auto coefficient = input.beta / static_cast<double>(k + 1);
+                const auto coefficient = input.localityBound > 0.0
+                    ? input.beta / input.localityBound / static_cast<double>(k + 1)
+                    : 0.0;
                 w[o][n * (kCount[o] - 1) + (k - 1)] = addColumn(coefficient, 0.0, 1.0, false);
             }
         }

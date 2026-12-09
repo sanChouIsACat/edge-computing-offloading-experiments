@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -136,15 +137,29 @@ public:
     {
         this->operators.finalize();
         this->nodes.finalize();
+        Cost maximumCost = 0.0;
+        for (const auto& node : this->nodes.nodes())
+        {
+            maximumCost = std::max(maximumCost, node.cost);
+        }
+        for (const auto id : this->operators.operators())
+        {
+            costBound += static_cast<double>(this->operators.demandOf(id).compute) * maximumCost;
+        }
+        localityBound = static_cast<double>(this->operators.edges().size());
     }
 
     OperatorGraph operators;
     Topology nodes;
-    /// beta in W: locality weight beta and compute-cost weight (1 - beta).
+    /// beta in the normalized W: locality weight beta and compute-cost weight (1 - beta).
     Weight beta{0.5};
     /// gamma in gamma^d(n, n'): 1 means no decay, values below 1 prefer fewer hops.
     Weight hopDecay{0.5};
     PaymentConfig payment;
+    /// C_max = sum_o F_o(o) * max_n c_n. Ignores capacity/pins/reachability; a normalization bound.
+    double costBound{0.0};
+    /// L_max = |E|; each downstream edge contributes at most 1 to the locality sum.
+    double localityBound{0.0};
 };
 
 }

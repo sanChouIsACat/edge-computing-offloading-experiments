@@ -41,13 +41,13 @@ TEST_CASE(EvaluationComputesCostOnlyScore)
     onSink.assign(1, stableA);
     onSink.assign(2, stableC);
     onSink.assign(3, stableC);
-    CHECK_NEAR(placementScore(input, onSink), -20.1, 1e-9);
+    CHECK_NEAR(placementScore(input, onSink), -0.67, 1e-9);
 
     Placement onSource;
     onSource.assign(1, stableA);
     onSource.assign(2, stableA);
     onSource.assign(3, stableC);
-    CHECK_NEAR(placementScore(input, onSource), -10.2, 1e-9);
+    CHECK_NEAR(placementScore(input, onSource), -0.34, 1e-9);
 }
 
 TEST_CASE(EvaluationComputesLocalityWeight)
@@ -103,7 +103,7 @@ TEST_CASE(PlacementScoreUsesPerOperatorDemand)
     placement.assign(1, stableA);
     placement.assign(2, stableC);
     placement.assign(3, stableC);
-    CHECK_NEAR(placementScore(input, placement), -4.0, 1e-9);
+    CHECK_NEAR(placementScore(input, placement), -1.0, 1e-9);
 }
 
 TEST_CASE(MGPAOutputScoresAtLeastTheInitialPlacement)

@@ -35,7 +35,14 @@ def operator_score(
     for target, count in consumers_per_node.items():
         locality += locality_weight(topology, node, target, hop_decay) / float(count + 1)
     demand = graph.operators[operator]
-    return beta * locality - (1.0 - beta) * float(demand.compute) * node_cost
+    locality_max = locality_upper_bound(graph)
+    maximum_cost = max((spec.cost for spec in topology.nodes), default=0.0)
+    cost_max = sum(demand.compute for demand in graph.operators.values()) * maximum_cost
+    locality_term = beta * locality / locality_max if locality_max > 0.0 else 0.0
+    cost_term = (
+        (1.0 - beta) * float(demand.compute) * node_cost / cost_max if cost_max > 0.0 else 0.0
+    )
+    return locality_term - cost_term
 
 
 def placement_score(
@@ -64,15 +71,9 @@ def locality_upper_bound(graph: Graph) -> float:
 def normalized_placement_score(
     instance: TopologyInstance, graph: Graph, placement: dict[int, int], beta: float, hop_decay: float
 ) -> float:
-    maximum_cost = cost_upper_bound(graph, instance)
-    maximum_locality = locality_upper_bound(graph)
-    minimum = -(1.0 - beta) * maximum_cost
-    maximum = beta * maximum_locality
-    width = maximum - minimum
-    if width <= 0.0:
-        return 0.5
+    # W is normalized to [-(1-beta), beta]; the affine normalization is W + (1-beta).
     score = placement_score(instance, graph, placement, beta, hop_decay)
-    return max(0.0, min(1.0, (score - minimum) / width))
+    return max(0.0, min(1.0, score + (1.0 - beta)))
 
 
 def average_hops(instance: TopologyInstance, graph: Graph, placement: dict[int, int]) -> float:
