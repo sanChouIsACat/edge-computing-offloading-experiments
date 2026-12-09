@@ -61,6 +61,15 @@ void OperatorGraph::pin(OperatorId id, NodeId host)
     pinned.insert_or_assign(id, host);
 }
 
+void OperatorGraph::repin(OperatorId id, NodeId host)
+{
+    if (!index.contains(id))
+    {
+        throw std::invalid_argument("repin references an unknown operator");
+    }
+    pinned.insert_or_assign(id, host);
+}
+
 void OperatorGraph::finalize()
 {
     if (prepared)

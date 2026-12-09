@@ -1,5 +1,7 @@
 #include "algorithms/mgpa/MGPAPlacement.hpp"
 
+#include "core/Evaluation.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -144,44 +146,6 @@ private:
         return runState.at(nodePos.at(id));
     }
 
-    /// gamma^d(n, n'): 1 on the same node, 0 when n' is unreachable from n, and gamma^d otherwise.
-    [[nodiscard]] Weight localityWeight(NodeId from, NodeId to) const
-    {
-        if (from == to)
-        {
-            return Weight{1.0};
-        }
-        const auto distance = input.nodes.hopDistance(from, to);
-        if (!distance.has_value())
-        {
-            return Weight{0.0};
-        }
-        return Weight{std::pow(input.hopDecay, static_cast<double>(*distance))};
-    }
-
-    /// W(o, n) = beta * sum_{n'} gamma^d(n,n') / (k_{o,n'} + 1) - (1 - beta) * F_o(o) * c_n.
-    [[nodiscard]] Score evaluateWithCost(OperatorId id, NodeId node, Cost nodeCost, const Placement& placement) const
-    {
-        std::map<NodeId, std::size_t> consumersPerNode;
-        for (const auto consumer : input.operators.consumersOf(id))
-        {
-            ++consumersPerNode[placement.at(consumer)];
-        }
-        double locality = 0.0;
-        for (const auto& [target, count] : consumersPerNode)
-        {
-            locality += localityWeight(node, target) / static_cast<double>(count + 1);
-        }
-        const auto demand = input.operators.demandOf(id);
-        return input.beta * locality
-            - (1.0 - input.beta) * static_cast<double>(demand.compute) * nodeCost;
-    }
-
-    [[nodiscard]] Score evaluate(OperatorId id, NodeId node, const Placement& placement) const
-    {
-        return evaluateWithCost(id, node, baseNode(node).cost, placement);
-    }
-
     /// Baseline feasibility for the already-placed side: every consumer of id must be on node or reachable from it.
     [[nodiscard]] bool connects(OperatorId id, NodeId node, const Placement& placement) const
     {
@@ -249,8 +213,8 @@ private:
             candidates,
             [&](NodeId lhs, NodeId rhs)
             {
-                const auto lhsValue = evaluate(id, lhs, placement);
-                const auto rhsValue = evaluate(id, rhs, placement);
+                const auto lhsValue = operatorScore(input, id, lhs, baseNode(lhs).cost, placement);
+                const auto rhsValue = operatorScore(input, id, rhs, baseNode(rhs).cost, placement);
                 if (lhsValue != rhsValue)
                 {
                     return lhsValue > rhsValue;
@@ -395,8 +359,8 @@ private:
         for (const auto id : unit)
         {
             const auto current = placement.at(id);
-            delta += evaluateWithCost(id, temporaryHost, temporaryCost, placement)
-                - evaluateWithCost(id, current, baseNode(current).cost, placement);
+            delta += operatorScore(input, id, temporaryHost, temporaryCost, placement)
+                - operatorScore(input, id, current, baseNode(current).cost, placement);
         }
         return delta;
     }

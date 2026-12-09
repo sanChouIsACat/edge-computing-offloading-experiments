@@ -11,8 +11,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(offline_core
+  src/core/Specs.cpp
+  src/core/Evaluation.cpp
   src/core/Topology.cpp
   src/core/OperatorGraph.cpp
+  src/generators/TopologyGenerator.cpp
+  src/generators/GraphGenerator.cpp
+  src/generators/Feasibility.cpp
+  src/io/TextRender.cpp
   src/algorithms/mgpa/MGPAPlacement.cpp
 )
 target_include_directories(offline_core PUBLIC src)
@@ -23,6 +29,8 @@ enable_testing()
 add_executable(offline_tests
   tests/main.cpp
   tests/MGPAPlacementTest.cpp
+  tests/GeneratorTest.cpp
+  tests/EvaluationTest.cpp
 )
 target_link_libraries(offline_tests PRIVATE offline_core)
 target_compile_options(offline_tests PRIVATE -Wall -Wextra -Wpedantic)

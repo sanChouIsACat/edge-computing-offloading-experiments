@@ -120,6 +120,10 @@ const NodeSpec& Topology::node(NodeId id) const
 
 std::span<const NodeId> Topology::outgoing(NodeId id) const
 {
+    if (!prepared)
+    {
+        throw std::logic_error("Topology::outgoing() called before finalize()");
+    }
     const auto it = index.find(id);
     if (it == index.end())
     {
@@ -130,6 +134,10 @@ std::span<const NodeId> Topology::outgoing(NodeId id) const
 
 std::span<const NodeId> Topology::incoming(NodeId id) const
 {
+    if (!prepared)
+    {
+        throw std::logic_error("Topology::incoming() called before finalize()");
+    }
     const auto it = index.find(id);
     if (it == index.end())
     {
@@ -140,6 +148,10 @@ std::span<const NodeId> Topology::incoming(NodeId id) const
 
 bool Topology::hasPath(NodeId from, NodeId to) const
 {
+    if (!prepared)
+    {
+        throw std::logic_error("Topology::hasPath() called before finalize()");
+    }
     const auto fromIt = index.find(from);
     const auto toIt = index.find(to);
     if (fromIt == index.end() || toIt == index.end())
@@ -151,6 +163,10 @@ bool Topology::hasPath(NodeId from, NodeId to) const
 
 std::optional<std::uint32_t> Topology::hopDistance(NodeId from, NodeId to) const
 {
+    if (!prepared)
+    {
+        throw std::logic_error("Topology::hopDistance() called before finalize()");
+    }
     const auto fromIt = index.find(from);
     const auto toIt = index.find(to);
     if (fromIt == index.end() || toIt == index.end())
@@ -167,6 +183,10 @@ std::optional<std::uint32_t> Topology::hopDistance(NodeId from, NodeId to) const
 
 bool Topology::topologicallyEquivalent(NodeId lhs, NodeId rhs) const
 {
+    if (!prepared)
+    {
+        throw std::logic_error("Topology::topologicallyEquivalent() called before finalize()");
+    }
     if (lhs == rhs)
     {
         return true;

@@ -29,6 +29,10 @@ public:
     void addEdge(OperatorId producer, OperatorId consumer);
     void pin(OperatorId id, NodeId host);
 
+    /// Re-points a pin after finalize(). Edges and the reverse topological order are unchanged, so the
+    /// experiment can keep one execution-graph structure while the topology (and therefore the node ids) changes.
+    void repin(OperatorId id, NodeId host);
+
     /// Validates the edges and computes the reverse topological order. Idempotent.
     void finalize();
 
