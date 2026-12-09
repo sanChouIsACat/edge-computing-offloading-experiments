@@ -2,7 +2,7 @@
 
 边缘流处理算子放置的**离线**实验工程：用 C++ 实现 MGPA、baseline 与 ILP，在合成拓扑/执行图上评价 `paper.tex` 的 `eq:stream_target`，输出柱状图、热力图与 CSV。
 
-当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比、放置耗时与最优 GAP 三个实验已完成**（64 个单测）；三个外部 baseline 算法尚未确定，待后续接入。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)。
+当前状态：**MGPA 核心、拓扑/执行图生成、评测、YAML 配置、CLI、baseline 对比、放置耗时与最优 GAP 三个实验已完成**（64 个单测）；三个外部 baseline 算法按当前决定暂不接入（baseline 实验为 MGPA-only），接口已预留。设计口径见 [设计决策](document/设计决策.md)，使用见 [启动文档](document/启动文档.md)。
 
 ## 快速开始
 
