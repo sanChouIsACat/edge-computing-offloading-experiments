@@ -173,17 +173,10 @@ def score_chart(
 
     def limits(values: list[float | None]) -> tuple[float, float]:
         numbers = [value for value in values if value is not None]
-        low = min([0.0] + numbers)
-        high = max([0.0] + numbers)
-        if low == high:
-            low -= 1.0
-            high += 1.0
-        span = high - low
-        # Each axis is scaled independently; keep the bar baseline at 0 and add
-        # only enough headroom for the bar labels.
-        bottom = low - (span * 0.08 if low < 0.0 else 0.0)
-        top = high + span * 0.08
-        return bottom, top
+        half = max([abs(value) for value in numbers] or [1.0]) * 1.08
+        # Symmetric ranges put zero at 50% of the plot on both axes, so the two
+        # zero lines coincide; each axis is scaled by its own maximum magnitude.
+        return -half, half
 
     axis.set_ylim(*limits(normalized))
     axis_right.set_ylim(*limits(raw))
