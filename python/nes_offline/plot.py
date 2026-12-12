@@ -179,7 +179,11 @@ def score_chart(
             low -= 1.0
             high += 1.0
         span = high - low
-        return low - span * 0.15, high + span * 0.30
+        # Each axis is scaled independently; keep the bar baseline at 0 and add
+        # only enough headroom for the bar labels.
+        bottom = low - (span * 0.08 if low < 0.0 else 0.0)
+        top = high + span * 0.08
+        return bottom, top
 
     axis.set_ylim(*limits(normalized))
     axis_right.set_ylim(*limits(raw))
@@ -196,7 +200,14 @@ def score_chart(
     axis_right.spines["top"].set_visible(False)
 
     handles = [normalized_bar, raw_bar]
-    axis.legend(handles, [handle.get_label() for handle in handles], frameon=False, loc="upper right")
+    axis.legend(
+        handles,
+        [handle.get_label() for handle in handles],
+        frameon=False,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.16),
+        ncol=2,
+    )
     figure.tight_layout()
     figure.savefig(path, format="pdf")
     plt.close(figure)
