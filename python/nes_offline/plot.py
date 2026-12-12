@@ -116,3 +116,87 @@ def heatmap(
     figure.tight_layout()
     figure.savefig(path, format="svg")
     plt.close(figure)
+
+def score_chart(
+    path: Path,
+    title: str,
+    algorithms: list[str],
+    normalized: list[float | None],
+    raw: list[float | None],
+) -> None:
+    """Grouped bars: normalized score (left axis) and origin score (right axis)."""
+    _ensure_parent(path)
+    positions = np.arange(len(algorithms))
+    width = 0.36
+    figure, axis = plt.subplots(figsize=(8.2, 4.4), dpi=120)
+    axis_right = axis.twinx()
+
+    normalized_bar = axis.bar(
+        positions - width / 2,
+        [value if value is not None else 0.0 for value in normalized],
+        width,
+        color="#4a7bd0",
+        label="normalized score",
+    )
+    raw_bar = axis_right.bar(
+        positions + width / 2,
+        [value if value is not None else 0.0 for value in raw],
+        width,
+        color="#e8a33d",
+        label="origin score",
+    )
+
+    for position, value in zip(positions, normalized):
+        if value is None:
+            axis.text(position - width / 2, 0.0, "NA", ha="center", va="bottom", fontsize=7)
+        else:
+            axis.text(
+                position - width / 2,
+                value,
+                f"{value:.3f}",
+                ha="center",
+                va="bottom" if value >= 0 else "top",
+                fontsize=7,
+            )
+    for position, value in zip(positions, raw):
+        if value is None:
+            axis_right.text(position + width / 2, 0.0, "NA", ha="center", va="bottom", fontsize=7)
+        else:
+            axis_right.text(
+                position + width / 2,
+                value,
+                f"{value:.3f}",
+                ha="center",
+                va="bottom" if value >= 0 else "top",
+                fontsize=7,
+            )
+
+    def limits(values: list[float | None]) -> tuple[float, float]:
+        numbers = [value for value in values if value is not None]
+        low = min([0.0] + numbers)
+        high = max([0.0] + numbers)
+        if low == high:
+            low -= 1.0
+            high += 1.0
+        span = high - low
+        return low - span * 0.15, high + span * 0.30
+
+    axis.set_ylim(*limits(normalized))
+    axis_right.set_ylim(*limits(raw))
+    axis.axhline(0.0, color="#808080", linewidth=0.8)
+    axis_right.axhline(0.0, color="#808080", linewidth=0.8)
+
+    axis.set_xticks(positions)
+    axis.set_xticklabels(algorithms)
+    axis.set_xlabel("")
+    axis.set_ylabel("normalized score")
+    axis_right.set_ylabel("origin score")
+    axis.set_title(title, loc="center")
+    axis.spines["top"].set_visible(False)
+    axis_right.spines["top"].set_visible(False)
+
+    handles = [normalized_bar, raw_bar]
+    axis.legend(handles, [handle.get_label() for handle in handles], frameon=False, loc="upper right")
+    figure.tight_layout()
+    figure.savefig(path, format="pdf")
+    plt.close(figure)

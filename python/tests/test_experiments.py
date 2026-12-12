@@ -32,7 +32,7 @@ class ExperimentTest(unittest.TestCase):
                 algorithms=["MGPA"],
             )
             experiment = result["experiment_dir"]
-            self.assertTrue((experiment / "2.svg").exists())
+            self.assertTrue((experiment / "2.pdf").exists())
             self.assertTrue((experiment / "graph.txt").exists())
             self.assertFalse((experiment / "scores.csv").exists())
             sample = experiment / "2"

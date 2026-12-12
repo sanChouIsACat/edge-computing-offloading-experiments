@@ -19,7 +19,7 @@ from .graph import generate_graph
 from .instance import write_instance
 from .kernel import run_kernel
 from .parallel import KernelTask, run_tasks
-from .plot import bar_chart, heatmap
+from .plot import heatmap, score_chart
 from .render import render_graph, render_placement, render_topology
 from .topology import generate_topology
 
@@ -106,7 +106,7 @@ def run_baseline(
         _write_text(sample_dir / "topology.txt", render_topology(instance))
 
         sample_metrics: list[dict] = []
-        entries: list[tuple[str, float | None]] = []
+        entries: list[tuple[str, float | None, float | None]] = []
         for algorithm in algorithms:
             output_algo = sample_dir / algorithm
             try:
@@ -133,7 +133,7 @@ def run_baseline(
                         "status": f"NA: {exception}",
                     }
                 )
-                entries.append((algorithm, None))
+                entries.append((algorithm, None, None))
                 continue
 
             raw_score = result.score
@@ -204,7 +204,7 @@ def run_baseline(
                     "status": status,
                 }
             )
-            entries.append((algorithm, normalized))
+            entries.append((algorithm, normalized, raw_score))
 
         _write_metrics(sample_dir / "metrics.csv", sample_metrics)
         print(
@@ -214,7 +214,13 @@ def run_baseline(
             ),
             flush=True,
         )
-        bar_chart(experiment_dir / f"{stations}.svg", f"stations={stations} normalized W", entries)
+        score_chart(
+            experiment_dir / f"{stations}.pdf",
+            f"station {stations}",
+            [algorithm for algorithm, _, _ in entries],
+            [normalized for _, normalized, _ in entries],
+            [raw for _, _, raw in entries],
+        )
     return {
         "experiment_dir": experiment_dir,
         "stations": c_values,
