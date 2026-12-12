@@ -56,7 +56,7 @@ def bar_chart(path: Path, title: str, entries: list[tuple[str, float | None]]) -
     axis.spines["top"].set_visible(False)
     axis.spines["right"].set_visible(False)
     figure.tight_layout()
-    figure.savefig(path, format="svg")
+    figure.savefig(path)
     plt.close(figure)
 
 
@@ -114,7 +114,7 @@ def heatmap(
                 axis.text(column, row, label, ha="center", va="center", fontsize=8, zorder=3)
     figure.colorbar(image, ax=axis, label=colorbar_label)
     figure.tight_layout()
-    figure.savefig(path, format="svg")
+    figure.savefig(path)
     plt.close(figure)
 
 def score_chart(

@@ -469,7 +469,7 @@ def run_latency(
     maximum = max(all_times) if all_times else 1.0
     for algorithm in algorithms:
         heatmap(
-            experiment_dir / f"{algorithm}.svg",
+            experiment_dir / f"{algorithm}.pdf",
             f"{algorithm} placement time",
             station_labels,
             node_labels,
@@ -478,7 +478,7 @@ def run_latency(
             maximum,
             x_label="charging stations C",
             y_label="graph nodes N",
-            colorbar_label="placement time (ms, cap 1000)",
+            colorbar_label="placement time (ms)",
         )
     return {"experiment_dir": experiment_dir, "cells": rows}
 
