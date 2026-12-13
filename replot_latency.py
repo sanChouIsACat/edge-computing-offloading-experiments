@@ -36,13 +36,21 @@ def main() -> int:
     matrices: dict[str, list[list[float | None]]] = {
         algorithm: [[None for _ in stations] for _ in nodes] for algorithm in algorithms
     }
+    labels: dict[str, list[list[str]]] = {
+        algorithm: [["NA" for _ in stations] for _ in nodes] for algorithm in algorithms
+    }
     times: list[float] = []
     for row in rows:
+        row_index = nodes.index(int(row["nodes"]))
+        column_index = stations.index(int(row["stations"]))
         value = parse_time(row["time_ms"])
         if value is None:
+            labels[row["algorithm"]][row_index][column_index] = (
+                "TO" if "timed out" in row["status"] else "NA"
+            )
             continue
         times.append(value)
-        matrices[row["algorithm"]][nodes.index(int(row["nodes"]))][stations.index(int(row["stations"]))] = value
+        matrices[row["algorithm"]][row_index][column_index] = value
 
     minimum = min(times) if times else 0.0
     maximum = max(times) if times else 1.0
@@ -60,6 +68,7 @@ def main() -> int:
             x_label="charging stations C",
             y_label="graph nodes N",
             colorbar_label="placement time (ms)",
+            missing_labels=labels[algorithm],
         )
         stale = directory / f"{algorithm}.svg"
         if stale.exists():

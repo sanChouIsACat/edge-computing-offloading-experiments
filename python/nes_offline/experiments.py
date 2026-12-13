@@ -467,6 +467,14 @@ def run_latency(
     all_times = [value for algorithm in algorithms for row in matrices[algorithm] for value in row if value is not None]
     minimum = min(all_times) if all_times else 0.0
     maximum = max(all_times) if all_times else 1.0
+    missing_labels = {
+        algorithm: [["NA" for _ in c_values] for _ in n_values] for algorithm in algorithms
+    }
+    for row in rows:
+        if row["status"] != "ok":
+            missing_labels[row["algorithm"]][n_values.index(row["nodes"])][
+                c_values.index(row["stations"])
+            ] = "TO" if "timed out" in row["status"] else "NA"
     for algorithm in algorithms:
         heatmap(
             experiment_dir / f"{algorithm}.pdf",
@@ -479,6 +487,7 @@ def run_latency(
             x_label="charging stations C",
             y_label="graph nodes N",
             colorbar_label="placement time (ms)",
+            missing_labels=missing_labels[algorithm],
         )
     return {"experiment_dir": experiment_dir, "cells": rows}
 
