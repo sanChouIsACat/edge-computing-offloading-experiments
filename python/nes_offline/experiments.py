@@ -790,16 +790,16 @@ def run_gap(
     station_labels = [str(value) for value in c_values]
     node_labels = [str(value) for value in n_values]
     for name, matrix, states, title, colorbar_label in (
-        ("ILP", ilp_values, ilp_states, "ILP normalized W", "normalized W (dimensionless, 0-1)"),
-        ("MGPA", mgpa_values, mgpa_states, "MGPA normalized W", "normalized W (dimensionless, 0-1)"),
-        ("gap", gap_values, gap_states, "GAP of normalized W", "relative gap (dimensionless)"),
+        ("ILP", ilp_values, ilp_states, "ILP", "score"),
+        ("MGPA", mgpa_values, mgpa_states, "MGPA", "score"),
+        ("gap", gap_values, gap_states, "GAP", "score"),
     ):
         minimum, maximum = _matrix_range(matrix)
         missing_labels = [
             ["TO" if state == "TO" else "NA" for state in state_row] for state_row in states
         ]
         heatmap(
-            experiment_dir / f"{name}.svg",
+            experiment_dir / f"{name}.pdf",
             title,
             station_labels,
             node_labels,

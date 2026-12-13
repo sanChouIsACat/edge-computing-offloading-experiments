@@ -91,9 +91,9 @@ class ExperimentTest(unittest.TestCase):
             )
             experiment = result["experiment_dir"]
             self.assertTrue((experiment / "gap.csv").exists())
-            self.assertTrue((experiment / "ILP.svg").exists())
-            self.assertTrue((experiment / "MGPA.svg").exists())
-            self.assertTrue((experiment / "gap.svg").exists())
+            self.assertTrue((experiment / "ILP.pdf").exists())
+            self.assertTrue((experiment / "MGPA.pdf").exists())
+            self.assertTrue((experiment / "gap.pdf").exists())
             self.assertTrue((experiment / "2_4" / "ILP" / "placement.txt").exists())
             for row in result["cells"]:
                 self.assertEqual(row["status"], "ok")
