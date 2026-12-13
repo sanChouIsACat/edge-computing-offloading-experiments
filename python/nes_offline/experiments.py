@@ -492,11 +492,24 @@ def run_latency(
     return {"experiment_dir": experiment_dir, "cells": rows}
 
 
-def _is_timeout(outcome, result) -> bool:
-    """True when the algorithm hit a wall-clock/solver time limit rather than finding no solution."""
-    if outcome is not None and outcome.error is not None and "timed out" in outcome.error:
-        return True
-    return result is not None and result.status in {"time_limit", "incomplete_solution"}
+def _is_infeasible(outcome, result) -> bool:
+    """True only when the algorithm proved/observed infeasibility (graph, capacity, pins)."""
+    markers = ("no feasible node", "pinned node has no capacity", "could not place", "infeasible")
+    if result is not None:
+        if result.status == "infeasible":
+            return True
+        text = result.status.lower()
+        if any(marker in text for marker in markers):
+            return True
+    if outcome is not None and outcome.error is not None:
+        text = outcome.error.lower()
+        return any(marker in text for marker in markers)
+    return False
+
+
+def _failure_state(outcome, result) -> str:
+    """NA means infeasible; every other missing result (timeout, kill, no_solution, ...) is TO."""
+    return "NA" if _is_infeasible(outcome, result) else "TO"
 
 
 def run_gap(
@@ -678,11 +691,9 @@ def run_gap(
                 if ilp_optimal
                 else "approx"
                 if ilp_approximate
-                else "TO"
-                if _is_timeout(ilp_outcome, ilp)
-                else "NA"
+                else _failure_state(ilp_outcome, ilp)
             )
-            mgpa_state = "ok" if mgpa_ok else "TO" if _is_timeout(mgpa_outcome, mgpa) else "NA"
+            mgpa_state = "ok" if mgpa_ok else _failure_state(mgpa_outcome, mgpa)
             if not ilp_ok and not mgpa_ok:
                 status = "NA: "
                 if ilp_outcome is not None and ilp_outcome.error:
