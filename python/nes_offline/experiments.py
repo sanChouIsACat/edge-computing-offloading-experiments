@@ -809,6 +809,11 @@ def run_gap(
         missing_labels = [
             ["TO" if state == "TO" else "NA" for state in state_row] for state_row in states
         ]
+        annotations = (
+            [["AS" if state == "approx" else None for state in state_row] for state_row in states]
+            if name in ("ILP", "gap")
+            else None
+        )
         heatmap(
             experiment_dir / f"{name}.pdf",
             title,
@@ -821,5 +826,6 @@ def run_gap(
             y_label="graph nodes N",
             colorbar_label=colorbar_label,
             missing_labels=missing_labels,
+            annotations=annotations,
         )
     return {"experiment_dir": experiment_dir, "cells": rows}

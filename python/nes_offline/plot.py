@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib import patheffects  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
 
@@ -72,6 +73,7 @@ def heatmap(
     y_label: str = "graph nodes N",
     colorbar_label: str = "value",
     missing_labels: list[list[str]] | None = None,
+    annotations: list[list[str | None]] | None = None,
 ) -> None:
     _ensure_parent(path)
     if maximum <= minimum:
@@ -112,6 +114,19 @@ def heatmap(
                         )
                     )
                 axis.text(column, row, label, ha="center", va="center", fontsize=8, zorder=3)
+            elif annotations is not None and annotations[row][column]:
+                axis.text(
+                    column,
+                    row,
+                    annotations[row][column],
+                    ha="center",
+                    va="center",
+                    fontsize=7,
+                    fontweight="bold",
+                    color="white",
+                    zorder=4,
+                    path_effects=[patheffects.withStroke(linewidth=2.0, foreground="black")],
+                )
     figure.colorbar(image, ax=axis, label=colorbar_label)
     figure.tight_layout()
     figure.savefig(path)

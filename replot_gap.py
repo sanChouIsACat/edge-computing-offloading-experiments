@@ -41,6 +41,7 @@ def main() -> int:
     for name, title, colorbar_label in specs:
         matrix: list[list[float | None]] = [[None for _ in stations] for _ in nodes]
         labels: list[list[str]] = [["NA" for _ in stations] for _ in nodes]
+        annotations: list[list[str | None]] = [[None for _ in stations] for _ in nodes]
         for row_index, node in enumerate(nodes):
             for column_index, station in enumerate(stations):
                 if name == "GAP":
@@ -55,6 +56,8 @@ def main() -> int:
                     labels[row_index][column_index] = "TO" if state == "TO" else "NA"
                 else:
                     matrix[row_index][column_index] = value
+                    if name in ("ILP", "GAP") and state == "approx":
+                        annotations[row_index][column_index] = "AS"
 
         values = [value for row in matrix for value in row if value is not None]
         minimum = min(values) if values else 0.0
@@ -71,6 +74,7 @@ def main() -> int:
             y_label="graph nodes N",
             colorbar_label=colorbar_label,
             missing_labels=labels,
+            annotations=annotations if name in ("ILP", "GAP") else None,
         )
         stale = directory / f"{name.lower() if name == 'GAP' else name}.svg"
         if stale.exists():
