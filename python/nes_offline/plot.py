@@ -125,7 +125,7 @@ def heatmap(
                     fontweight="bold",
                     color="white",
                     zorder=4,
-                    path_effects=[patheffects.withStroke(linewidth=2.0, foreground="black")],
+                    path_effects=[patheffects.withStroke(linewidth=1.2, foreground="black")],
                 )
     figure.colorbar(image, ax=axis, label=colorbar_label)
     figure.tight_layout()

@@ -810,7 +810,7 @@ def run_gap(
             ["TO" if state == "TO" else "NA" for state in state_row] for state_row in states
         ]
         annotations = (
-            [["AS" if state == "approx" else None for state in state_row] for state_row in states]
+            [["ES" if state == "ok" else None for state in state_row] for state_row in states]
             if name in ("ILP", "gap")
             else None
         )

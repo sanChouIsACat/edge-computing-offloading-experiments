@@ -56,8 +56,8 @@ def main() -> int:
                     labels[row_index][column_index] = "TO" if state == "TO" else "NA"
                 else:
                     matrix[row_index][column_index] = value
-                    if name in ("ILP", "GAP") and state == "approx":
-                        annotations[row_index][column_index] = "AS"
+                    if name in ("ILP", "GAP") and state == "ok":
+                        annotations[row_index][column_index] = "ES"
 
         values = [value for row in matrix for value in row if value is not None]
         minimum = min(values) if values else 0.0
